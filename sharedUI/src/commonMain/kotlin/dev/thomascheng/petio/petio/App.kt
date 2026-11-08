@@ -7,13 +7,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.thomascheng.petio.petio.data.auth.AuthRepository
+import dev.thomascheng.petio.petio.data.auth.AuthState
 import dev.thomascheng.petio.petio.domain.models.Medication
 import dev.thomascheng.petio.petio.domain.models.Pet
 import dev.thomascheng.petio.petio.domain.models.Vaccination
@@ -24,6 +29,7 @@ import dev.thomascheng.petio.petio.ui.components.PetioBottomBar
 import dev.thomascheng.petio.petio.ui.components.PetioTopBar
 import dev.thomascheng.petio.petio.ui.components.TimelineEventItem
 import dev.thomascheng.petio.petio.ui.screens.AddPetScreen
+import dev.thomascheng.petio.petio.ui.screens.AuthScreen
 import dev.thomascheng.petio.petio.ui.screens.HomeScreen
 import dev.thomascheng.petio.petio.ui.screens.MedicalScreen
 import dev.thomascheng.petio.petio.ui.screens.OnboardingScreen
@@ -31,12 +37,24 @@ import dev.thomascheng.petio.petio.ui.screens.ProfileScreen
 import dev.thomascheng.petio.petio.ui.screens.VetSummaryScreen
 import dev.thomascheng.petio.petio.ui.sheets.PetSwitcherBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
+import kotlinx.coroutines.launch
 
 @Composable
 fun App() {
     PetioTheme {
+        val scope = rememberCoroutineScope()
+        val authRepository = remember { AuthRepository.create() }
+        val authState by authRepository.authState.collectAsState()
+
         var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
         var showPetSwitcher by remember { mutableStateOf(false) }
+
+        // Automatically navigate to Home on successful authentication
+        LaunchedEffect(authState) {
+            if (authState is AuthState.Authenticated && currentScreen is Screen.Auth) {
+                currentScreen = Screen.Home
+            }
+        }
 
         // Pets State
         val petsList = remember {
@@ -153,7 +171,7 @@ fun App() {
         }
 
         // Show Onboarding if 0 pets exist
-        if (petsList.isEmpty() && currentScreen !is Screen.AddPet) {
+        if (petsList.isEmpty() && currentScreen !is Screen.AddPet && currentScreen !is Screen.Auth) {
             OnboardingScreen(onAddFirstPet = { currentScreen = Screen.AddPet })
             return@PetioTheme
         }
@@ -298,8 +316,13 @@ fun App() {
                     is Screen.Profile -> ProfileScreen(
                         activePet = activePet,
                         onViewVetSummary = { currentScreen = Screen.VetSummary },
-                        onDeactivateAccount = { /* Deactivate */ },
-                        onSignOut = { currentScreen = Screen.Auth }
+                        onDeactivateAccount = {
+                            scope.launch { authRepository.deactivateAccount() }
+                        },
+                        onSignOut = {
+                            scope.launch { authRepository.signOut() }
+                            currentScreen = Screen.Auth
+                        }
                     )
                     is Screen.AddPet -> AddPetScreen(
                         onPetSaved = { name, species, breed, targetWeight, weightUnit, activityGoalMins, mealsPerDay, avatarEmoji ->
@@ -336,7 +359,24 @@ fun App() {
                             onShareClicked = { /* Native share bridge */ }
                         )
                     } ?: Text("No pet selected")
-                    is Screen.Auth -> Text("🔐 Authentication")
+                    is Screen.Auth -> AuthScreen(
+                        authState = authState,
+                        onSignIn = { email, pass ->
+                            scope.launch { authRepository.signIn(email, pass) }
+                        },
+                        onSignUp = { email, pass ->
+                            scope.launch { authRepository.signUp(email, pass) }
+                        },
+                        onResetPassword = { email ->
+                            scope.launch { authRepository.resetPasswordForEmail(email) }
+                        },
+                        onReactivateAccount = {
+                            scope.launch { authRepository.reactivateAccount() }
+                        },
+                        onContinueAsGuest = {
+                            currentScreen = Screen.Home
+                        }
+                    )
                 }
             }
         }

@@ -40,4 +40,15 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
             authRepository.reactivateAccount()
         }
     }
+
+    fun resetPassword(email: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.resetPasswordForEmail(email)
+            onResult(result.isSuccess)
+        }
+    }
+
+    fun checkCurrentSession() {
+        authRepository.checkCurrentSession()
+    }
 }

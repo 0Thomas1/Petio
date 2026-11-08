@@ -1,5 +1,6 @@
 package dev.thomascheng.petio.petio.data.auth
 
+import dev.thomascheng.petio.petio.data.supabase.SupabaseConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -24,7 +25,11 @@ private data class ProfileUpdate(
     val deactivated_at: String?
 )
 
-class AuthRepository(private val client: SupabaseClient?) {
+class AuthRepository(private val client: SupabaseClient? = null) {
+
+    companion object {
+        fun create(): AuthRepository = AuthRepository(SupabaseConfig.client)
+    }
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -118,6 +123,20 @@ class AuthRepository(private val client: SupabaseClient?) {
                 }
             }
             _authState.value = AuthState.Authenticated(current.userId, current.email)
+        }
+    }
+
+    suspend fun resetPasswordForEmail(email: String): Result<Unit> {
+        val c = client ?: return Result.failure(IllegalStateException("SupabaseClient not configured"))
+        return runCatching {
+            c.auth.resetPasswordForEmail(email)
+        }
+    }
+
+    fun checkCurrentSession() {
+        val user = client?.auth?.currentUserOrNull()
+        if (user != null) {
+            _authState.value = AuthState.Authenticated(user.id, user.email ?: "")
         }
     }
 
