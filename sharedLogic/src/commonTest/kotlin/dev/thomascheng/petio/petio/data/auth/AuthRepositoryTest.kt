@@ -36,4 +36,11 @@ class AuthRepositoryTest {
         assertTrue(reactResult.isSuccess)
         assertTrue(authRepo.authState.value is AuthState.Authenticated)
     }
+
+    @Test
+    fun testDeactivatedUserSignInEmitsDeactivatedState() = runTest {
+        val authRepo = AuthRepository(client = null)
+        authRepo.simulateSignIn(email = "deactivated@example.com", isActive = false)
+        assertTrue(authRepo.authState.value is AuthState.Deactivated)
+    }
 }

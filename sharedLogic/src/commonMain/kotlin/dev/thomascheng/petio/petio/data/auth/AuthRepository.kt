@@ -7,6 +7,7 @@ import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.datetime.Clock
 import kotlinx.serialization.Serializable
 
 sealed class AuthState {
@@ -56,7 +57,20 @@ class AuthRepository(private val client: SupabaseClient?) {
                 this.password = pass
             }
             val user = c.auth.currentUserOrNull() ?: error("User not found after sign in")
-            _authState.value = AuthState.Authenticated(user.id, user.email ?: email)
+            // Check if profile is soft-deactivated
+            val profile = runCatching {
+                c.postgrest["profiles"]
+                    .select {
+                        filter { eq("id", user.id) }
+                    }
+                    .decodeSingleOrNull<ProfileUpdate>()
+            }.getOrNull()
+
+            if (profile != null && !profile.is_active) {
+                _authState.value = AuthState.Deactivated(user.id, user.email ?: email)
+            } else {
+                _authState.value = AuthState.Authenticated(user.id, user.email ?: email)
+            }
         }.onFailure {
             _authState.value = AuthState.Error(it.message ?: "Sign in failed")
         }
@@ -77,7 +91,7 @@ class AuthRepository(private val client: SupabaseClient?) {
         return runCatching {
             if (client != null) {
                 client.postgrest["profiles"].update(
-                    ProfileUpdate(is_active = false, deactivated_at = "now()")
+                    ProfileUpdate(is_active = false, deactivated_at = Clock.System.now().toString())
                 ) {
                     filter {
                         eq("id", current.userId)
@@ -122,6 +136,15 @@ class AuthRepository(private val client: SupabaseClient?) {
     fun reactivateAccountMock(): Result<Unit> {
         val current = _authState.value as? AuthState.Deactivated ?: return Result.failure(IllegalStateException())
         _authState.value = AuthState.Authenticated(current.userId, current.email)
+        return Result.success(Unit)
+    }
+
+    fun simulateSignIn(email: String, isActive: Boolean): Result<Unit> {
+        _authState.value = if (isActive) {
+            AuthState.Authenticated("user-sim", email)
+        } else {
+            AuthState.Deactivated("user-sim", email)
+        }
         return Result.success(Unit)
     }
 }
