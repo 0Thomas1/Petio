@@ -1,0 +1,131 @@
+package dev.thomascheng.petio.petio.data.pets
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.benasher44.uuid.uuid4
+import dev.thomascheng.petio.petio.db.PetioDatabase
+import dev.thomascheng.petio.petio.domain.models.Pet
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+class PetRepository(
+    private val db: PetioDatabase,
+    private val client: SupabaseClient?
+) {
+
+    fun observePets(ownerId: String): Flow<List<Pet>> {
+        return db.petioDatabaseQueries.selectPetsByOwner(ownerId)
+            .asFlow()
+            .mapToList(Dispatchers.Default)
+            .map { list ->
+                list.map { it.toDomain() }
+            }
+    }
+
+    suspend fun createPet(
+        ownerId: String,
+        name: String,
+        species: String,
+        breed: String? = null,
+        birthDate: String? = null,
+        gender: String? = null,
+        isNeutered: Boolean = false,
+        microchipId: String? = null,
+        avatarUrl: String? = null,
+        targetWeight: Double? = null,
+        weightUnit: String = "kg"
+    ): Pet = withContext(Dispatchers.Default) {
+        val id = uuid4().toString()
+        db.petioDatabaseQueries.insertPet(
+            id = id,
+            owner_id = ownerId,
+            name = name,
+            species = species,
+            breed = breed,
+            birth_date = birthDate,
+            gender = gender,
+            is_neutered = if (isNeutered) 1L else 0L,
+            microchip_id = microchipId,
+            avatar_url = avatarUrl,
+            target_weight = targetWeight,
+            weight_unit = weightUnit,
+            is_active = 1L,
+            sync_status = "PENDING"
+        )
+
+        val pet = Pet(
+            id = id,
+            ownerId = ownerId,
+            name = name,
+            species = species,
+            breed = breed,
+            birthDate = birthDate,
+            gender = gender,
+            isNeutered = isNeutered,
+            microchipId = microchipId,
+            avatarUrl = avatarUrl,
+            targetWeight = targetWeight,
+            weightUnit = weightUnit,
+            isActive = true
+        )
+
+        if (client != null) {
+            runCatching {
+                client.postgrest["pets"].insert(pet)
+                db.petioDatabaseQueries.insertPet(
+                    id = id,
+                    owner_id = ownerId,
+                    name = name,
+                    species = species,
+                    breed = breed,
+                    birth_date = birthDate,
+                    gender = gender,
+                    is_neutered = if (isNeutered) 1L else 0L,
+                    microchip_id = microchipId,
+                    avatar_url = avatarUrl,
+                    target_weight = targetWeight,
+                    weight_unit = weightUnit,
+                    is_active = 1L,
+                    sync_status = "SYNCED"
+                )
+            }
+        }
+
+        pet
+    }
+
+    suspend fun deletePet(id: String) = withContext(Dispatchers.Default) {
+        db.petioDatabaseQueries.deletePetSoft(id)
+        if (client != null) {
+            runCatching {
+                client.postgrest["pets"].update(mapOf("is_active" to false)) {
+                    filter {
+                        eq("id", id)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun dev.thomascheng.petio.petio.db.Pets.toDomain(): Pet {
+        return Pet(
+            id = id,
+            ownerId = owner_id,
+            name = name,
+            species = species,
+            breed = breed,
+            birthDate = birth_date,
+            gender = gender,
+            isNeutered = is_neutered == 1L,
+            microchipId = microchip_id,
+            avatarUrl = avatar_url,
+            targetWeight = target_weight,
+            weightUnit = weight_unit,
+            isActive = is_active == 1L
+        )
+    }
+}
