@@ -33,6 +33,11 @@ class PetRepositoryTest {
         val localPets = db.petioDatabaseQueries.selectPetsByOwner("user-1").executeAsList()
         assertEquals(1, localPets.size)
         assertEquals("Luna", localPets.first().name)
+
+        val pending = db.petioDatabaseQueries.selectPendingSync().executeAsList()
+        assertEquals(1, pending.size)
+        assertEquals("pets", pending.first().entity_type)
+        assertEquals(pet.id, pending.first().entity_id)
     }
 
     @Test

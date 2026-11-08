@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.Clock
 
 class PetRepository(
     private val db: PetioDatabase,
@@ -57,6 +58,14 @@ class PetRepository(
             sync_status = "PENDING"
         )
 
+        db.petioDatabaseQueries.insertPendingSync(
+            id = uuid4().toString(),
+            entity_type = "pets",
+            entity_id = id,
+            action = "INSERT",
+            timestamp = Clock.System.now().toEpochMilliseconds()
+        )
+
         val pet = Pet(
             id = id,
             ownerId = ownerId,
@@ -100,6 +109,13 @@ class PetRepository(
 
     suspend fun deletePet(id: String) = withContext(Dispatchers.Default) {
         db.petioDatabaseQueries.deletePetSoft(id)
+        db.petioDatabaseQueries.insertPendingSync(
+            id = uuid4().toString(),
+            entity_type = "pets",
+            entity_id = id,
+            action = "UPDATE",
+            timestamp = Clock.System.now().toEpochMilliseconds()
+        )
         if (client != null) {
             runCatching {
                 client.postgrest["pets"].update(mapOf("is_active" to false)) {
