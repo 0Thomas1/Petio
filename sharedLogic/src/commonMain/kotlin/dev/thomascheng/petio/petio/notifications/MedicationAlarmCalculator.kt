@@ -15,7 +15,9 @@ object MedicationAlarmCalculator {
     fun calculateRollingWindow(
         reminderTimes: List<String>,
         startDate: String,
-        daysAhead: Int = 7
+        currentTime: String? = null,
+        daysAhead: Int = 7,
+        maxCap: Int = 64
     ): List<ScheduledAlarm> {
         val start = LocalDate.parse(startDate)
         val sortedTimes = reminderTimes.sorted()
@@ -26,6 +28,9 @@ object MedicationAlarmCalculator {
             val dateStr = currentDate.toString()
 
             for (time in sortedTimes) {
+                if (dayOffset == 0 && currentTime != null && time <= currentTime) {
+                    continue // Skip times that have already elapsed today
+                }
                 alarms.add(
                     ScheduledAlarm(
                         datetimeString = "${dateStr}T${time}",
@@ -33,6 +38,9 @@ object MedicationAlarmCalculator {
                         time = time
                     )
                 )
+                if (alarms.size >= maxCap) {
+                    return alarms
+                }
             }
         }
 

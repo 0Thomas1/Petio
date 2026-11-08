@@ -31,4 +31,31 @@ class MedicationAlarmCalculatorTest {
         assertEquals(42, alarms.size)
         assertTrue(alarms.size <= 64, "Must stay below iOS 64-notification limit")
     }
+
+    @Test
+    fun testHardCapEnforcedAcrossMultipleMedications() {
+        val times = listOf("07:00", "09:00", "12:00", "15:00", "19:00", "22:00")
+        val alarms = MedicationAlarmCalculator.calculateRollingWindow(
+            reminderTimes = times,
+            startDate = "2026-11-08",
+            daysAhead = 7,
+            maxCap = 28
+        )
+        assertEquals(28, alarms.size)
+    }
+
+    @Test
+    fun testFilterPastAlarmsForCurrentDay() {
+        val times = listOf("08:00", "20:00")
+        val alarms = MedicationAlarmCalculator.calculateRollingWindow(
+            reminderTimes = times,
+            startDate = "2026-11-08",
+            currentTime = "10:00",
+            daysAhead = 2
+        )
+        // Day 0: only 20:00 (08:00 was past)
+        // Day 1: 08:00, 20:00
+        assertEquals(3, alarms.size)
+        assertEquals("2026-11-08T20:00", alarms.first().datetimeString)
+    }
 }
