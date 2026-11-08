@@ -65,7 +65,9 @@ data class VetVisit(
     val notes: String? = null,
     val cost: Double? = null,
     @SerialName("invoice_path")
-    val invoicePath: String? = null
+    val invoicePath: String? = null,
+    @SerialName("document_path")
+    val documentPath: String? = null
 )
 
 @Serializable

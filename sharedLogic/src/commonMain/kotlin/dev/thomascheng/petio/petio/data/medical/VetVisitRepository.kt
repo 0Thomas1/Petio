@@ -36,7 +36,8 @@ class VetVisitRepository(
                         diagnosis = it.diagnosis,
                         notes = it.notes,
                         cost = it.cost,
-                        invoicePath = it.invoice_path
+                        invoicePath = it.invoice_path,
+                        documentPath = it.document_path
                     )
                 }
             }
@@ -51,7 +52,8 @@ class VetVisitRepository(
         diagnosis: String? = null,
         notes: String? = null,
         cost: Double? = null,
-        invoicePath: String? = null
+        invoicePath: String? = null,
+        documentPath: String? = null
     ): VetVisit = withContext(Dispatchers.Default) {
         val id = uuid4().toString()
         val nowMs = Clock.System.now().toEpochMilliseconds()
@@ -67,6 +69,7 @@ class VetVisitRepository(
             notes = notes,
             cost = cost,
             invoice_path = invoicePath,
+            document_path = documentPath,
             sync_status = "PENDING"
         )
 
@@ -88,7 +91,8 @@ class VetVisitRepository(
             diagnosis = diagnosis,
             notes = notes,
             cost = cost,
-            invoicePath = invoicePath
+            invoicePath = invoicePath,
+            documentPath = documentPath
         )
 
         if (client != null) {
@@ -105,6 +109,7 @@ class VetVisitRepository(
                     notes = notes,
                     cost = cost,
                     invoice_path = invoicePath,
+                    document_path = documentPath,
                     sync_status = "SYNCED"
                 )
             }

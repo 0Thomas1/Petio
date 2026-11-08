@@ -36,13 +36,16 @@
 ## 2. Navigation & Shell
 
 ### 2.1 Top App Bar (`PetioTopBar`)
-- **Active Pet Pill:** Displays avatar image or illustrated pet emoji + pet name + chevron indicator.
+- **Unified Pet Selection Pill:** Clean, single controller pill displaying active pet emoji/avatar + pet name + chevron indicator (e.g., `[🐶 Max ▾]`).
+  - No redundant standalone `+ Pet` button on the top right.
+  - If 0 pets exist, automatically renders as an inviting `[➕ Add Your Pet]` pill.
 - **Offline / Sync Status:** Subtle cloud indicator displaying *"Offline • Saved locally"* when disconnected, animating to green checkmark when synced.
 - **Add / Switch Action:** Tapping the pet pill slides up `PetSwitcherBottomSheet`.
 
 ### 2.2 Pet Switcher Bottom Sheet (`PetSwitcherBottomSheet`)
 - Lists all registered pets with photo/avatar, species, breed, and current active status indicator.
-- Prominent `+ Add New Pet` button navigating to `AddPetScreen`.
+- **Quick Edit Shortcut:** `✏️ Edit` button on each pet row to quickly modify weights, daily goals, or avatar without navigating to the Profile tab.
+- Prominent `➕ Add New Pet` button navigating to `AddPetScreen`.
 
 ### 2.3 Bottom Navigation (`PetioBottomBar`)
 - 3 Tabs with subtle haptic/visual feedback:
@@ -116,19 +119,43 @@
 
 ---
 
-## 6. Medical Suite & Vet Summary
+## 6. Medical Suite, Vet Visits & Document Attachments
 
-### 6.1 Canvas Weight Chart (`WeightTrendCanvasChart`)
+### 6.1 Top Segmented Filter Control
+- Apple Health-style segmented filter pills at the top of the Medical screen:
+  `[ All ]` `[ 🩺 Vet Visits ]` `[ 💉 Vaccines ]` `[ 💊 Medications ]`
+- Allows pet parents to jump straight into their full Vet Visit history or isolate records with 1 tap.
+
+### 6.2 Annual Vet Spend Summary
+- Calculates total vet expenditure for the current calendar year from all recorded `vet_visits.cost` (e.g. `2026 Vet Spend: $420.00`).
+
+### 6.3 Canvas Weight Chart (`WeightTrendCanvasChart`)
 - Timeframe filter pills: `1M`, `6M`, `1Y`, `All`.
 - Smooth Bezier line connecting weigh-in data points.
 - Dashed horizontal line indicating the target weight.
 - Milestone low-data card for pets with fewer than 3 weight entries.
 
-### 6.2 Medications & Vaccinations Cards
+### 6.4 Vet Visit History & Checkups
+- Cards displaying:
+  - Visit Date & Clinic Name (e.g. `Oct 14, 2026 • Downtown Animal Hospital`).
+  - Veterinarian (e.g. `Dr. Sarah Jenkins`).
+  - Visit Type Chip (`Routine Checkup`, `Vaccination`, `Sick/Urgent`, `Dental`, `Surgery`).
+  - Diagnosis & Care Notes.
+  - Cost Pill (e.g. `$145.00`).
+  - Document Attachment Badge (`[📄 View Invoice / Lab Report]`).
+- Quick `[+ Log Vet Visit]` floating or header action.
+- Form includes a `[💉 Vaccines administered today]` auto-linker to simultaneously log vaccinations and vet visit in 1 tap without duplicate data entry.
+
+### 6.5 Offline Document Attachments & In-App Viewer
+- Invoices, lab reports, and vaccination certificates support photos (JPEG/PNG) and PDFs.
+- Cached locally in device storage first for 100% offline reliability in clinic basements, background synced to Supabase private storage bucket `medical-records`.
+- Tapping any document badge opens an in-app viewer with an instant `[📤 Send to Insurance / Share]` native system Share Sheet action.
+
+### 6.6 Medications & Vaccinations Cards
 - Medications: Dosage, frequency, countdown timer, and 1-tap "Taken" toggle.
 - Vaccinations: Expiry warning tags (`Up to date` in green, `Due in X days` in amber/red).
-- Document attachments: `[📄 View Certificate / Invoice]` linking to Supabase private storage `medical-records`.
+- Document attachments: `[📄 View Certificate]` linking to Supabase storage.
 
-### 6.3 Comprehensive Vet Summary (`VetSummaryScreen`)
+### 6.7 Comprehensive Vet Summary (`VetSummaryScreen`)
 - Compiled 5-part report: Pet bio & microchip, weight trend & target, active medications, vaccination status, and 14-day habit averages.
 - Native system Share Sheet export (plain text, formatted PDF, or clipboard).

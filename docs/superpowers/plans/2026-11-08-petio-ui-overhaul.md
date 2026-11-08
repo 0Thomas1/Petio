@@ -130,15 +130,15 @@
 
 **Interfaces:**
 - Produces:
-  - `PetSwitcherBottomSheet(pets: List<Pet>, activePetId: String, onSelectPet: (Pet) -> Unit, onAddNewPet: () -> Unit, onDismiss: () -> Unit)`
+  - `PetSwitcherBottomSheet(pets: List<Pet>, activePetId: String, onSelectPet: (Pet) -> Unit, onEditPet: (Pet) -> Unit, onAddNewPet: () -> Unit, onDismiss: () -> Unit)`
   - `OnboardingScreen(onAddFirstPet: () -> Unit)`
-  - `PetioTopBar` with offline status pill and clickable active pet pill triggering switcher.
+  - `PetioTopBar` with offline status pill and unified active pet controller pill (no external `+ Pet` button).
 
-- [ ] **Step 1: Implement `PetSwitcherBottomSheet` listing all pets with species badges and "+ Add Pet" action**
+- [ ] **Step 1: Implement `PetSwitcherBottomSheet` listing all pets with species badges, quick "✏️ Edit" shortcut, and "+ Add Pet" action**
 - [ ] **Step 2: Implement `OnboardingScreen` with welcoming graphics and call-to-action button**
-- [ ] **Step 3: Update `PetioTopBar` with offline cloud indicator and switcher trigger**
+- [ ] **Step 3: Update `PetioTopBar` with unified pet controller pill and offline cloud indicator**
 - [ ] **Step 4: Verify compilation**
-  Run: `./gradlew :sharedUI:compileKotlinAndroidMain`
+  Run: `./gradlew :sharedUI:compileAndroidMain`
 - [ ] **Step 5: Commit**
   ```bash
   git add sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/
@@ -197,26 +197,30 @@
 
 ---
 
-### Task 8: Medical Screen Upgrades & Timeframe Filtering
+### Task 8: Medical Screen Upgrades, Vet Visit History & Document Attachments
 
 **Files:**
+- Create: `sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/components/VetVisitCard.kt`
+- Create: `sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/sheets/LogVetVisitBottomSheet.kt`
 - Modify: `sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/components/WeightTrendCanvasChart.kt`
 - Modify: `sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/screens/MedicalScreen.kt`
 
 **Interfaces:**
-- Adds:
-  - Timeframe filter pills (`1M`, `6M`, `1Y`, `All`) to weight chart.
-  - Milestone card for low-data state (< 3 weigh-ins).
-  - Document attachment link (`[📄 View Certificate / Invoice]`) on vaccination and vet visit cards.
+- Produces:
+  - `VetVisitCard(visit: VetVisit, onViewDocument: (String) -> Unit)`
+  - `LogVetVisitBottomSheet(onDismiss: () -> Unit, onSaveVisit: (date: String, clinic: String, doctor: String?, type: String, diagnosis: String?, notes: String?, cost: Double?, invoicePath: String?, documentPath: String?, alsoVaccines: List<String>) -> Unit)`
+  - `MedicalScreen` with segmented filter pills (`[All]`, `[Visits]`, `[Vaccines]`, `[Meds]`), annual vet spend summary, and document attachments with insurance share trigger.
 
-- [ ] **Step 1: Update `WeightTrendCanvasChart` with timeframe filters and low-data card**
-- [ ] **Step 2: Update `MedicalScreen` cards with document attachment badges and status chips**
-- [ ] **Step 3: Verify tests and compilation**
+- [ ] **Step 1: Implement `VetVisitCard` with clinic, doctor, visit type chips, cost badge, and document link**
+- [ ] **Step 2: Implement `LogVetVisitBottomSheet` with type chips, cost, document attachment, and vaccine auto-linker**
+- [ ] **Step 3: Update `WeightTrendCanvasChart` with timeframe filters and low-data card**
+- [ ] **Step 4: Update `MedicalScreen` with top segmented controls, annual vet spend card, and vet visit history**
+- [ ] **Step 5: Verify tests and compilation**
   Run: `./gradlew :sharedUI:testAndroidHostTest`
-- [ ] **Step 4: Commit**
+- [ ] **Step 6: Commit**
   ```bash
-  git add sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/components/WeightTrendCanvasChart.kt sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/screens/MedicalScreen.kt
-  git commit -m "feat(ui): add timeframe filters and document badges to MedicalScreen"
+  git add sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/components/ sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/sheets/ sharedUI/src/commonMain/kotlin/dev/thomascheng/petio/petio/ui/screens/MedicalScreen.kt
+  git commit -m "feat(ui): add VetVisitCard, LogVetVisitBottomSheet, and segmented medical history"
   ```
 
 ---

@@ -63,6 +63,7 @@ CREATE TABLE vet_visits (
     notes TEXT,
     cost REAL,
     invoice_path TEXT,
+    document_path TEXT,
     sync_status TEXT NOT NULL DEFAULT 'SYNCED',
     FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
 );
@@ -162,8 +163,8 @@ SELECT * FROM medications WHERE pet_id = ? AND is_active = 1;
 
 -- Vet Visit Queries
 insertVetVisit:
-INSERT OR REPLACE INTO vet_visits (id, pet_id, visit_date, clinic_name, veterinarian, visit_type, diagnosis, notes, cost, invoice_path, sync_status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO vet_visits (id, pet_id, visit_date, clinic_name, veterinarian, visit_type, diagnosis, notes, cost, invoice_path, document_path, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectVetVisitsByPet:
 SELECT * FROM vet_visits WHERE pet_id = ? ORDER BY visit_date DESC;

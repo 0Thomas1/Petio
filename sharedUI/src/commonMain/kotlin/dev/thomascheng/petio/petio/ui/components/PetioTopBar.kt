@@ -1,17 +1,17 @@
 package dev.thomascheng.petio.petio.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -19,57 +19,112 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.thomascheng.petio.petio.domain.models.Pet
+import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PetioTopBar(
     activePet: Pet?,
-    onSwitchPetClicked: () -> Unit = {},
-    onAddPetClicked: () -> Unit = {}
+    isOffline: Boolean = false,
+    onSwitchPetClicked: () -> Unit = {}
 ) {
+    val colors = PetioTheme.colors
+
     TopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = colors.background
+        ),
         title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { onSwitchPetClicked() }
-            ) {
-                Box(
+            if (activePet != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+                        .clickable { onSwitchPetClicked() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(colors.background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val emoji = when (activePet.species.lowercase()) {
+                            "cat" -> "🐱"
+                            "rabbit" -> "🐰"
+                            "bird" -> "🦜"
+                            else -> "🐶"
+                        }
+                        Text(text = emoji, fontSize = 16.sp)
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Text(
-                        text = activePet?.name?.take(1)?.uppercase() ?: "P",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        text = activePet.name,
+                        style = PetioTheme.typography.headline.copy(fontSize = 15.sp),
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Text(
+                        text = " ▾",
+                        style = PetioTheme.typography.caption.copy(fontSize = 13.sp),
+                        color = colors.textSecondary
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = activePet?.name ?: "Select Pet",
-                    style = MaterialTheme.typography.titleLarge
-                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+                        .clickable { onSwitchPetClicked() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "➕ Add Your Pet",
+                        style = PetioTheme.typography.headline.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.activityGreen
+                        )
+                    )
+                }
             }
         },
         actions = {
-            Box(
+            // Offline / Synced pill badge
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .padding(end = 16.dp)
-                    .clickable { onAddPetClicked() }
+                    .padding(end = 12.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (isOffline) colors.nutritionAmber else colors.activityGreen)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "+ Pet",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    text = if (isOffline) "Offline" else "Synced",
+                    style = PetioTheme.typography.caption.copy(fontSize = 10.sp),
+                    color = colors.textSecondary
                 )
             }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+        }
     )
 }

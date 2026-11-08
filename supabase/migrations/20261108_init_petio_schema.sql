@@ -94,6 +94,7 @@ create table if not exists public.vet_visits (
   notes text,
   cost numeric(8,2),
   invoice_path text,
+  document_path text,
   created_at timestamptz default now()
 );
 
