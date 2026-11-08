@@ -18,6 +18,7 @@ import dev.thomascheng.petio.petio.navigation.Screen
 import dev.thomascheng.petio.petio.ui.components.PetioBottomBar
 import dev.thomascheng.petio.petio.ui.components.PetioTopBar
 import dev.thomascheng.petio.petio.ui.screens.HomeScreen
+import dev.thomascheng.petio.petio.ui.screens.MedicalScreen
 
 @Composable
 fun App() {
@@ -65,7 +66,7 @@ fun App() {
                         onLogBathroom = { type, stool, abnormal -> },
                         onLogMood = { energy, mood -> }
                     )
-                    is Screen.Medical -> Text("🩺 Medical Records & Weights")
+                    is Screen.Medical -> MedicalScreen(activePet = activePet)
                     is Screen.Profile -> Text("👤 Pet & Account Settings")
                     is Screen.AddPet -> Text("➕ Add New Pet")
                     is Screen.VetSummary -> Text("📄 Vet Health Summary")
