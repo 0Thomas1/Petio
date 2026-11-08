@@ -1,0 +1,209 @@
+CREATE TABLE pets (
+    id TEXT PRIMARY KEY NOT NULL,
+    owner_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    species TEXT NOT NULL,
+    breed TEXT,
+    birth_date TEXT,
+    gender TEXT,
+    is_neutered INTEGER NOT NULL DEFAULT 0,
+    microchip_id TEXT,
+    avatar_url TEXT,
+    target_weight REAL,
+    weight_unit TEXT NOT NULL DEFAULT 'kg',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED'
+);
+
+CREATE TABLE weight_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    weight REAL NOT NULL,
+    logged_at TEXT NOT NULL,
+    notes TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE vaccinations (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    administered_date TEXT NOT NULL,
+    next_due_date TEXT,
+    clinic_name TEXT,
+    document_path TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE medications (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    dosage TEXT NOT NULL,
+    frequency TEXT NOT NULL,
+    reminder_times TEXT NOT NULL, -- JSON or comma-separated wall-clock strings
+    start_date TEXT NOT NULL,
+    end_date TEXT,
+    instructions TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE vet_visits (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    visit_date TEXT NOT NULL,
+    clinic_name TEXT NOT NULL,
+    veterinarian TEXT,
+    visit_type TEXT NOT NULL,
+    diagnosis TEXT,
+    notes TEXT,
+    cost REAL,
+    invoice_path TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE meal_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    food_type TEXT NOT NULL,
+    portion_value REAL NOT NULL,
+    portion_unit TEXT NOT NULL,
+    appetite TEXT NOT NULL,
+    logged_at TEXT NOT NULL,
+    notes TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE activity_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    activity_type TEXT NOT NULL,
+    duration_minutes INTEGER NOT NULL,
+    logged_at TEXT NOT NULL,
+    notes TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE bathroom_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    elimination_type TEXT NOT NULL,
+    stool_score TEXT,
+    has_abnormality INTEGER NOT NULL DEFAULT 0,
+    logged_at TEXT NOT NULL,
+    notes TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE mood_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    pet_id TEXT NOT NULL,
+    energy_level TEXT NOT NULL,
+    mood TEXT NOT NULL,
+    logged_at TEXT NOT NULL,
+    notes TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+    FOREIGN KEY(pet_id) REFERENCES pets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE pending_sync (
+    id TEXT PRIMARY KEY NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    action TEXT NOT NULL, -- 'INSERT', 'UPDATE', 'DELETE'
+    timestamp INTEGER NOT NULL
+);
+
+-- Pet Queries
+insertPet:
+INSERT OR REPLACE INTO pets (id, owner_id, name, species, breed, birth_date, gender, is_neutered, microchip_id, avatar_url, target_weight, weight_unit, is_active, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectPetsByOwner:
+SELECT * FROM pets WHERE owner_id = ? AND is_active = 1;
+
+selectPetById:
+SELECT * FROM pets WHERE id = ?;
+
+deletePetSoft:
+UPDATE pets SET is_active = 0, sync_status = 'PENDING' WHERE id = ?;
+
+-- Weight Queries
+insertWeightLog:
+INSERT OR REPLACE INTO weight_logs (id, pet_id, weight, logged_at, notes, sync_status)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectWeightLogsByPet:
+SELECT * FROM weight_logs WHERE pet_id = ? ORDER BY logged_at ASC;
+
+-- Vaccination Queries
+insertVaccination:
+INSERT OR REPLACE INTO vaccinations (id, pet_id, name, administered_date, next_due_date, clinic_name, document_path, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectVaccinationsByPet:
+SELECT * FROM vaccinations WHERE pet_id = ? ORDER BY administered_date DESC;
+
+-- Medication Queries
+insertMedication:
+INSERT OR REPLACE INTO medications (id, pet_id, name, dosage, frequency, reminder_times, start_date, end_date, instructions, is_active, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectActiveMedicationsByPet:
+SELECT * FROM medications WHERE pet_id = ? AND is_active = 1;
+
+-- Vet Visit Queries
+insertVetVisit:
+INSERT OR REPLACE INTO vet_visits (id, pet_id, visit_date, clinic_name, veterinarian, visit_type, diagnosis, notes, cost, invoice_path, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectVetVisitsByPet:
+SELECT * FROM vet_visits WHERE pet_id = ? ORDER BY visit_date DESC;
+
+-- Wellness Queries
+insertMealLog:
+INSERT OR REPLACE INTO meal_logs (id, pet_id, food_type, portion_value, portion_unit, appetite, logged_at, notes, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectMealLogsByPet:
+SELECT * FROM meal_logs WHERE pet_id = ? ORDER BY logged_at DESC;
+
+insertActivityLog:
+INSERT OR REPLACE INTO activity_logs (id, pet_id, activity_type, duration_minutes, logged_at, notes, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectActivityLogsByPet:
+SELECT * FROM activity_logs WHERE pet_id = ? ORDER BY logged_at DESC;
+
+insertBathroomLog:
+INSERT OR REPLACE INTO bathroom_logs (id, pet_id, elimination_type, stool_score, has_abnormality, logged_at, notes, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectBathroomLogsByPet:
+SELECT * FROM bathroom_logs WHERE pet_id = ? ORDER BY logged_at DESC;
+
+insertMoodLog:
+INSERT OR REPLACE INTO mood_logs (id, pet_id, energy_level, mood, logged_at, notes, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectMoodLogsByPet:
+SELECT * FROM mood_logs WHERE pet_id = ? ORDER BY logged_at DESC;
+
+-- Pending Sync Queries
+insertPendingSync:
+INSERT OR REPLACE INTO pending_sync (id, entity_type, entity_id, action, timestamp)
+VALUES (?, ?, ?, ?, ?);
+
+selectPendingSync:
+SELECT * FROM pending_sync ORDER BY timestamp ASC;
+
+deletePendingSync:
+DELETE FROM pending_sync WHERE id = ?;
