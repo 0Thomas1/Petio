@@ -1,21 +1,36 @@
 package dev.thomascheng.petio.petio.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
 @Composable
 fun WeightTrendCanvasChart(
@@ -23,85 +38,162 @@ fun WeightTrendCanvasChart(
     targetWeight: Double?,
     unit: String = "kg",
     modifier: Modifier = Modifier
-        .fillMaxWidth()
-        .height(180.dp)
-        .padding(16.dp)
 ) {
-    if (weights.isEmpty()) {
-        Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text(
-                text = "No weight logs yet. Log a weight to view trends.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        return
-    }
+    val colors = PetioTheme.colors
+    var selectedTimeframe by remember { mutableStateOf("6M") }
+    val timeframes = listOf("1M", "6M", "1Y", "All")
 
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val targetColor = MaterialTheme.colorScheme.secondary
-
-    Canvas(modifier = modifier) {
-        val width = size.width
-        val height = size.height
-
-        val minVal = listOfNotNull(weights.minOrNull(), targetWeight).minOrNull() ?: 0.0
-        val maxVal = listOfNotNull(weights.maxOrNull(), targetWeight).maxOrNull() ?: 10.0
-        val minW = minVal * 0.9
-        val maxW = maxVal * 1.1
-        val range = if (maxW > minW) (maxW - minW) else 1.0
-
-        fun getY(weight: Double): Float {
-            return (height - ((weight - minW) / range * height)).toFloat()
-        }
-
-        // Draw target line (dashed) if present
-        if (targetWeight != null) {
-            val targetY = getY(targetWeight)
-            drawLine(
-                color = targetColor.copy(alpha = 0.6f),
-                start = Offset(0f, targetY),
-                end = Offset(width, targetY),
-                strokeWidth = 3f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(15f, 15f), 0f)
-            )
-        }
-
-        // Calculate points
-        val stepX = if (weights.size > 1) width / (weights.size - 1) else width / 2
-        val points = weights.mapIndexed { index, w ->
-            val x = if (weights.size > 1) index * stepX else width / 2
-            val y = getY(w)
-            Offset(x, y)
-        }
-
-        // Draw path connecting points
-        if (points.size > 1) {
-            val path = Path().apply {
-                moveTo(points.first().x, points.first().y)
-                for (i in 1 until points.size) {
-                    lineTo(points[i].x, points[i].y)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+            .padding(16.dp)
+    ) {
+        // Header with Timeframe Pills
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Weight Trend",
+                    style = PetioTheme.typography.headline.copy(fontSize = 16.sp),
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                val latestWeight = weights.lastOrNull()
+                if (latestWeight != null) {
+                    Text(
+                        text = "Current: $latestWeight $unit${if (targetWeight != null) " • Target: $targetWeight $unit" else ""}",
+                        style = PetioTheme.typography.caption,
+                        color = colors.textSecondary
+                    )
                 }
             }
-            drawPath(
-                path = path,
-                color = primaryColor,
-                style = Stroke(width = 6f)
-            )
+
+            // Timeframe pills
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.background)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                    .padding(2.dp)
+            ) {
+                timeframes.forEach { tf ->
+                    val isSelected = tf == selectedTimeframe
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) colors.textPrimary else Color.Transparent)
+                            .clickable { selectedTimeframe = tf }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = tf,
+                            style = PetioTheme.typography.caption.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (isSelected) colors.surface else colors.textSecondary
+                        )
+                    }
+                }
+            }
         }
 
-        // Draw point circles
-        for (point in points) {
-            drawCircle(
-                color = primaryColor,
-                radius = 8f,
-                center = point
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 4f,
-                center = point
-            )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Chart or Low-Data Milestone Card
+        if (weights.size < 3) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.background)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "⚖️", fontSize = 28.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (weights.isEmpty()) "No weight recorded yet" else "Baseline weight recorded (${weights.first()} $unit)",
+                        style = PetioTheme.typography.headline.copy(fontSize = 13.sp),
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Log at least 3 weigh-ins to generate your pet's curve.",
+                        style = PetioTheme.typography.caption,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        } else {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+            ) {
+                val width = size.width
+                val height = size.height
+
+                val minVal = listOfNotNull(weights.minOrNull(), targetWeight).minOrNull() ?: 0.0
+                val maxVal = listOfNotNull(weights.maxOrNull(), targetWeight).maxOrNull() ?: 10.0
+                val minW = minVal * 0.95
+                val maxW = maxVal * 1.05
+                val range = if (maxW > minW) (maxW - minW) else 1.0
+
+                fun getY(weight: Double): Float {
+                    return (height - ((weight - minW) / range * height)).toFloat()
+                }
+
+                // Draw target guideline (dashed)
+                if (targetWeight != null) {
+                    val targetY = getY(targetWeight)
+                    drawLine(
+                        color = colors.nutritionAmber.copy(alpha = 0.5f),
+                        start = Offset(0f, targetY),
+                        end = Offset(width, targetY),
+                        strokeWidth = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
+                    )
+                }
+
+                // Plot points & curve
+                val stepX = width / (weights.size - 1).coerceAtLeast(1)
+                val path = Path()
+                weights.forEachIndexed { index, weight ->
+                    val x = index * stepX
+                    val y = getY(weight)
+                    if (index == 0) {
+                        path.moveTo(x, y)
+                    } else {
+                        val prevX = (index - 1) * stepX
+                        val prevY = getY(weights[index - 1])
+                        val cX1 = prevX + (x - prevX) / 2f
+                        val cX2 = prevX + (x - prevX) / 2f
+                        path.cubicTo(cX1, prevY, cX2, y, x, y)
+                    }
+
+                    // Draw data point dots
+                    drawCircle(
+                        color = colors.activityGreen,
+                        radius = 4.dp.toPx(),
+                        center = Offset(x, y)
+                    )
+                }
+
+                drawPath(
+                    path = path,
+                    color = colors.activityGreen,
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
         }
     }
 }
