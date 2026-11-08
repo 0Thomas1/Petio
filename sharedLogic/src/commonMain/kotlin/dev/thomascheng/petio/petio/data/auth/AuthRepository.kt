@@ -1,0 +1,127 @@
+package dev.thomascheng.petio.petio.data.auth
+
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+
+sealed class AuthState {
+    data object Unauthenticated : AuthState()
+    data object Loading : AuthState()
+    data class Authenticated(val userId: String, val email: String) : AuthState()
+    data class Deactivated(val userId: String, val email: String) : AuthState()
+    data class Error(val message: String) : AuthState()
+}
+
+@Serializable
+private data class ProfileUpdate(
+    val is_active: Boolean,
+    val deactivated_at: String?
+)
+
+class AuthRepository(private val client: SupabaseClient?) {
+
+    private val _authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
+    val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    suspend fun signUp(email: String, pass: String): Result<Unit> {
+        val c = client ?: return Result.failure(IllegalStateException("SupabaseClient not configured"))
+        return runCatching {
+            _authState.value = AuthState.Loading
+            c.auth.signUpWith(Email) {
+                this.email = email
+                this.password = pass
+            }
+            val user = c.auth.currentUserOrNull()
+            if (user != null) {
+                _authState.value = AuthState.Authenticated(user.id, user.email ?: email)
+            } else {
+                _authState.value = AuthState.Unauthenticated
+            }
+        }.onFailure {
+            _authState.value = AuthState.Error(it.message ?: "Sign up failed")
+        }
+    }
+
+    suspend fun signIn(email: String, pass: String): Result<Unit> {
+        val c = client ?: return Result.failure(IllegalStateException("SupabaseClient not configured"))
+        return runCatching {
+            _authState.value = AuthState.Loading
+            c.auth.signInWith(Email) {
+                this.email = email
+                this.password = pass
+            }
+            val user = c.auth.currentUserOrNull() ?: error("User not found after sign in")
+            _authState.value = AuthState.Authenticated(user.id, user.email ?: email)
+        }.onFailure {
+            _authState.value = AuthState.Error(it.message ?: "Sign in failed")
+        }
+    }
+
+    suspend fun signOut(): Result<Unit> {
+        return runCatching {
+            client?.auth?.signOut()
+            _authState.value = AuthState.Unauthenticated
+        }
+    }
+
+    suspend fun deactivateAccount(): Result<Unit> {
+        val current = _authState.value
+        if (current !is AuthState.Authenticated) {
+            return Result.failure(IllegalStateException("Must be authenticated to deactivate"))
+        }
+        return runCatching {
+            if (client != null) {
+                client.postgrest["profiles"].update(
+                    ProfileUpdate(is_active = false, deactivated_at = "now()")
+                ) {
+                    filter {
+                        eq("id", current.userId)
+                    }
+                }
+            }
+            _authState.value = AuthState.Deactivated(current.userId, current.email)
+        }
+    }
+
+    suspend fun reactivateAccount(): Result<Unit> {
+        val current = _authState.value
+        if (current !is AuthState.Deactivated) {
+            return Result.failure(IllegalStateException("Must be deactivated to reactivate"))
+        }
+        return runCatching {
+            if (client != null) {
+                client.postgrest["profiles"].update(
+                    ProfileUpdate(is_active = true, deactivated_at = null)
+                ) {
+                    filter {
+                        eq("id", current.userId)
+                    }
+                }
+            }
+            _authState.value = AuthState.Authenticated(current.userId, current.email)
+        }
+    }
+
+    // Test helpers
+    fun signInMock(email: String, pass: String): Result<Unit> {
+        _authState.value = AuthState.Authenticated("mock-user-1", email)
+        return Result.success(Unit)
+    }
+
+    fun deactivateAccountMock(): Result<Unit> {
+        val current = _authState.value as? AuthState.Authenticated ?: return Result.failure(IllegalStateException())
+        _authState.value = AuthState.Deactivated(current.userId, current.email)
+        return Result.success(Unit)
+    }
+
+    fun reactivateAccountMock(): Result<Unit> {
+        val current = _authState.value as? AuthState.Deactivated ?: return Result.failure(IllegalStateException())
+        _authState.value = AuthState.Authenticated(current.userId, current.email)
+        return Result.success(Unit)
+    }
+}
