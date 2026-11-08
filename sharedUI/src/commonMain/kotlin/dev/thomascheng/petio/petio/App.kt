@@ -1,47 +1,68 @@
 package dev.thomascheng.petio.petio
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import org.jetbrains.compose.resources.painterResource
-
-import petio.sharedui.generated.resources.Res
-import petio.sharedui.generated.resources.compose_multiplatform
+import dev.thomascheng.petio.petio.domain.models.Pet
+import dev.thomascheng.petio.petio.navigation.Screen
+import dev.thomascheng.petio.petio.ui.components.PetioBottomBar
+import dev.thomascheng.petio.petio.ui.components.PetioTopBar
 
 @Composable
-@Preview
 fun App() {
     MaterialTheme {
-        var showContent by remember { mutableStateOf(false) }
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .safeContentPadding()
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Button(onClick = { showContent = !showContent }) {
-                Text("Click me!")
+        var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
+        var activePet by remember {
+            mutableStateOf<Pet?>(
+                Pet(
+                    id = "demo-1",
+                    ownerId = "owner-1",
+                    name = "Max",
+                    species = "dog",
+                    breed = "Golden Retriever",
+                    targetWeight = 30.0
+                )
+            )
+        }
+
+        Scaffold(
+            topBar = {
+                PetioTopBar(
+                    activePet = activePet,
+                    onSwitchPetClicked = { /* Switch active pet */ },
+                    onAddPetClicked = { currentScreen = Screen.AddPet }
+                )
+            },
+            bottomBar = {
+                PetioBottomBar(
+                    currentScreen = currentScreen,
+                    onNavigate = { screen -> currentScreen = screen }
+                )
             }
-            AnimatedVisibility(showContent) {
-                val greeting = remember { Greeting().greet() }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(painterResource(Res.drawable.compose_multiplatform), null)
-                    Text("Compose: $greeting")
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                when (currentScreen) {
+                    is Screen.Home -> Text("🐾 Daily Wellness Dashboard")
+                    is Screen.Medical -> Text("🩺 Medical Records & Weights")
+                    is Screen.Profile -> Text("👤 Pet & Account Settings")
+                    is Screen.AddPet -> Text("➕ Add New Pet")
+                    is Screen.VetSummary -> Text("📄 Vet Health Summary")
+                    is Screen.Auth -> Text("🔐 Authentication")
                 }
             }
         }
