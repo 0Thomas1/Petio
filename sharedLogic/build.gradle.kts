@@ -1,4 +1,21 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+import org.gradle.api.provider.Property
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.DefaultTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val supabaseUrl = localProperties.getProperty("supabase.url") ?: System.getenv("SUPABASE_URL") ?: ""
+val supabaseKey = localProperties.getProperty("supabase.key") ?: System.getenv("SUPABASE_KEY") ?: ""
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -61,6 +78,42 @@ kotlin {
             implementation(libs.sqldelight.sqlite.driver)
         }
     }
+}
+
+abstract class GenerateSupabaseSecretsTask : DefaultTask() {
+    @get:Input
+    abstract val supabaseUrl: Property<String>
+
+    @get:Input
+    abstract val supabaseKey: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val dir = outputDir.get().asFile
+        val file = dir.resolve("dev/thomascheng/petio/petio/data/supabase/SupabaseSecrets.kt")
+        file.parentFile.mkdirs()
+        file.writeText("""
+            package dev.thomascheng.petio.petio.data.supabase
+
+            internal object SupabaseSecrets {
+                const val URL = "${supabaseUrl.get()}"
+                const val KEY = "${supabaseKey.get()}"
+            }
+        """.trimIndent())
+    }
+}
+
+val generateSupabaseSecrets by tasks.registering(GenerateSupabaseSecretsTask::class) {
+    supabaseUrl.set(localProperties.getProperty("supabase.url") ?: System.getenv("SUPABASE_URL") ?: "")
+    supabaseKey.set(localProperties.getProperty("supabase.key") ?: System.getenv("SUPABASE_KEY") ?: "")
+    outputDir.set(layout.buildDirectory.dir("generated/source/supabase/commonMain"))
+}
+
+kotlin.sourceSets.commonMain {
+    kotlin.srcDir(generateSupabaseSecrets.map { it.outputDir })
 }
 
 sqldelight {
