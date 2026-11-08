@@ -19,6 +19,8 @@ import dev.thomascheng.petio.petio.ui.components.PetioBottomBar
 import dev.thomascheng.petio.petio.ui.components.PetioTopBar
 import dev.thomascheng.petio.petio.ui.screens.HomeScreen
 import dev.thomascheng.petio.petio.ui.screens.MedicalScreen
+import dev.thomascheng.petio.petio.ui.screens.ProfileScreen
+import dev.thomascheng.petio.petio.ui.screens.VetSummaryScreen
 
 @Composable
 fun App() {
@@ -67,9 +69,19 @@ fun App() {
                         onLogMood = { energy, mood -> }
                     )
                     is Screen.Medical -> MedicalScreen(activePet = activePet)
-                    is Screen.Profile -> Text("👤 Pet & Account Settings")
+                    is Screen.Profile -> ProfileScreen(
+                        activePet = activePet,
+                        onViewVetSummary = { currentScreen = Screen.VetSummary },
+                        onDeactivateAccount = { /* Deactivate */ },
+                        onSignOut = { currentScreen = Screen.Auth }
+                    )
                     is Screen.AddPet -> Text("➕ Add New Pet")
-                    is Screen.VetSummary -> Text("📄 Vet Health Summary")
+                    is Screen.VetSummary -> activePet?.let {
+                        VetSummaryScreen(
+                            pet = it,
+                            onShareClicked = { /* Native share bridge */ }
+                        )
+                    } ?: Text("No pet selected")
                     is Screen.Auth -> Text("🔐 Authentication")
                 }
             }
