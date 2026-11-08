@@ -1,0 +1,93 @@
+package dev.thomascheng.petio.petio.data.wellness
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.benasher44.uuid.uuid4
+import dev.thomascheng.petio.petio.db.PetioDatabase
+import dev.thomascheng.petio.petio.domain.models.ActivityLog
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.Clock
+
+class ActivityRepository(
+    private val db: PetioDatabase,
+    private val client: SupabaseClient?
+) {
+
+    fun observeActivityLogs(petId: String): Flow<List<ActivityLog>> {
+        return db.petioDatabaseQueries.selectActivityLogsByPet(petId)
+            .asFlow()
+            .mapToList(Dispatchers.Default)
+            .map { list ->
+                list.map {
+                    ActivityLog(
+                        id = it.id,
+                        petId = it.pet_id,
+                        activityType = it.activity_type,
+                        durationMinutes = it.duration_minutes.toInt(),
+                        loggedAt = it.logged_at,
+                        notes = it.notes
+                    )
+                }
+            }
+    }
+
+    suspend fun logActivity(
+        petId: String,
+        activityType: String,
+        durationMinutes: Int,
+        notes: String? = null,
+        loggedAt: String = Clock.System.now().toString()
+    ): ActivityLog = withContext(Dispatchers.Default) {
+        val id = uuid4().toString()
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+
+        db.petioDatabaseQueries.insertActivityLog(
+            id = id,
+            pet_id = petId,
+            activity_type = activityType,
+            duration_minutes = durationMinutes.toLong(),
+            logged_at = loggedAt,
+            notes = notes,
+            sync_status = "PENDING"
+        )
+
+        db.petioDatabaseQueries.insertPendingSync(
+            id = uuid4().toString(),
+            entity_type = "activity_logs",
+            entity_id = id,
+            action = "INSERT",
+            timestamp = nowMs
+        )
+
+        val log = ActivityLog(
+            id = id,
+            petId = petId,
+            activityType = activityType,
+            durationMinutes = durationMinutes,
+            loggedAt = loggedAt,
+            notes = notes
+        )
+
+        if (client != null) {
+            runCatching {
+                client.postgrest["activity_logs"].insert(log)
+                db.petioDatabaseQueries.insertActivityLog(
+                    id = id,
+                    pet_id = petId,
+                    activity_type = activityType,
+                    duration_minutes = durationMinutes.toLong(),
+                    logged_at = loggedAt,
+                    notes = notes,
+                    sync_status = "SYNCED"
+                )
+            }
+        }
+
+        log
+    }
+}

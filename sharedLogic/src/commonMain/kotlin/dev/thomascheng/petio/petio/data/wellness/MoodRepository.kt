@@ -1,0 +1,93 @@
+package dev.thomascheng.petio.petio.data.wellness
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.benasher44.uuid.uuid4
+import dev.thomascheng.petio.petio.db.PetioDatabase
+import dev.thomascheng.petio.petio.domain.models.MoodLog
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.Clock
+
+class MoodRepository(
+    private val db: PetioDatabase,
+    private val client: SupabaseClient?
+) {
+
+    fun observeMoodLogs(petId: String): Flow<List<MoodLog>> {
+        return db.petioDatabaseQueries.selectMoodLogsByPet(petId)
+            .asFlow()
+            .mapToList(Dispatchers.Default)
+            .map { list ->
+                list.map {
+                    MoodLog(
+                        id = it.id,
+                        petId = it.pet_id,
+                        energyLevel = it.energy_level,
+                        mood = it.mood,
+                        loggedAt = it.logged_at,
+                        notes = it.notes
+                    )
+                }
+            }
+    }
+
+    suspend fun logMood(
+        petId: String,
+        energyLevel: String,
+        mood: String,
+        notes: String? = null,
+        loggedAt: String = Clock.System.now().toString()
+    ): MoodLog = withContext(Dispatchers.Default) {
+        val id = uuid4().toString()
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+
+        db.petioDatabaseQueries.insertMoodLog(
+            id = id,
+            pet_id = petId,
+            energy_level = energyLevel,
+            mood = mood,
+            logged_at = loggedAt,
+            notes = notes,
+            sync_status = "PENDING"
+        )
+
+        db.petioDatabaseQueries.insertPendingSync(
+            id = uuid4().toString(),
+            entity_type = "mood_logs",
+            entity_id = id,
+            action = "INSERT",
+            timestamp = nowMs
+        )
+
+        val log = MoodLog(
+            id = id,
+            petId = petId,
+            energyLevel = energyLevel,
+            mood = mood,
+            loggedAt = loggedAt,
+            notes = notes
+        )
+
+        if (client != null) {
+            runCatching {
+                client.postgrest["mood_logs"].insert(log)
+                db.petioDatabaseQueries.insertMoodLog(
+                    id = id,
+                    pet_id = petId,
+                    energy_level = energyLevel,
+                    mood = mood,
+                    logged_at = loggedAt,
+                    notes = notes,
+                    sync_status = "SYNCED"
+                )
+            }
+        }
+
+        log
+    }
+}
