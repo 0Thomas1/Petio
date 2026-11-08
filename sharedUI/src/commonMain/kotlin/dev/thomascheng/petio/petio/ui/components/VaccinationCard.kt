@@ -15,11 +15,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.thomascheng.petio.petio.domain.models.Vaccination
+import kotlinx.datetime.Clock
 
 @Composable
 fun VaccinationCard(
@@ -61,16 +63,22 @@ fun VaccinationCard(
                 }
             }
 
+            val today = remember { Clock.System.now().toString().take(10) }
+            val dueDate = vaccination.nextDueDate
+            val isDue = dueDate != null && dueDate < today
+            val badgeColor = if (isDue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            val badgeText = if (isDue) "Due Soon" else "Up to Date"
+
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+                    .background(badgeColor.copy(alpha = 0.1f))
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = "Up to Date",
+                    text = badgeText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = badgeColor
                 )
             }
         }

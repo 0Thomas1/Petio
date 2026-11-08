@@ -45,8 +45,10 @@ fun WeightTrendCanvasChart(
         val width = size.width
         val height = size.height
 
-        val minW = minOf(weights.minOrNull() ?: 0.0, targetWeight ?: 0.0) * 0.9
-        val maxW = maxOf(weights.maxOrNull() ?: 10.0, targetWeight ?: 10.0) * 1.1
+        val minVal = listOfNotNull(weights.minOrNull(), targetWeight).minOrNull() ?: 0.0
+        val maxVal = listOfNotNull(weights.maxOrNull(), targetWeight).maxOrNull() ?: 10.0
+        val minW = minVal * 0.9
+        val maxW = maxVal * 1.1
         val range = if (maxW > minW) (maxW - minW) else 1.0
 
         fun getY(weight: Double): Float {
