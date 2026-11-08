@@ -43,8 +43,7 @@ fun App() {
             topBar = {
                 PetioTopBar(
                     activePet = activePet,
-                    onSwitchPetClicked = { /* Switch active pet */ },
-                    onAddPetClicked = { currentScreen = Screen.AddPet }
+                    onSwitchPetClicked = { /* Switch active pet */ }
                 )
             },
             bottomBar = {
