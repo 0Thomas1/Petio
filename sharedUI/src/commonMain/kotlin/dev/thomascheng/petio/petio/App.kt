@@ -17,6 +17,7 @@ import dev.thomascheng.petio.petio.domain.models.Pet
 import dev.thomascheng.petio.petio.navigation.Screen
 import dev.thomascheng.petio.petio.ui.components.PetioBottomBar
 import dev.thomascheng.petio.petio.ui.components.PetioTopBar
+import dev.thomascheng.petio.petio.ui.screens.HomeScreen
 
 @Composable
 fun App() {
@@ -57,7 +58,13 @@ fun App() {
                 contentAlignment = Alignment.Center
             ) {
                 when (currentScreen) {
-                    is Screen.Home -> Text("🐾 Daily Wellness Dashboard")
+                    is Screen.Home -> HomeScreen(
+                        activePet = activePet,
+                        onLogMeal = { food, portion, unit, appetite -> },
+                        onLogActivity = { type, mins, notes -> },
+                        onLogBathroom = { type, stool, abnormal -> },
+                        onLogMood = { energy, mood -> }
+                    )
                     is Screen.Medical -> Text("🩺 Medical Records & Weights")
                     is Screen.Profile -> Text("👤 Pet & Account Settings")
                     is Screen.AddPet -> Text("➕ Add New Pet")
