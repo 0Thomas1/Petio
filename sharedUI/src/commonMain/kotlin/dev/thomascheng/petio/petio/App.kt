@@ -373,6 +373,12 @@ fun App() {
                         onReactivateAccount = {
                             scope.launch { authRepository.reactivateAccount() }
                         },
+                        onResendConfirmationEmail = { email, pass ->
+                            scope.launch { authRepository.resendConfirmationEmail(email, pass) }
+                        },
+                        onCancelConfirmation = {
+                            authRepository.cancelVerificationPolling()
+                        },
                         onContinueAsGuest = {
                             currentScreen = Screen.Home
                         }

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Petio • Email Verified</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #F2F2F7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E5E5EA;
+      border-radius: 24px;
+      padding: 48px 36px;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
+    }
+    .badge {
+      width: 80px;
+      height: 80px;
+      background: #E8F8EE;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      margin-bottom: 24px;
+    }
+    h1 {
+      font-size: 26px;
+      font-weight: 700;
+      color: #1C1C1E;
+      margin-bottom: 12px;
+      letter-spacing: -0.5px;
+    }
+    p {
+      font-size: 15px;
+      line-height: 1.5;
+      color: #8E8E93;
+      margin-bottom: 28px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      background: #F2F2F7;
+      border-radius: 20px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #30D158;
+      margin-bottom: 24px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: #30D158;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+    .app-link {
+      display: block;
+      background: #30D158;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 16px;
+      padding: 14px 20px;
+      border-radius: 16px;
+      transition: background 0.2s ease;
+    }
+    .app-link:hover {
+      background: #28B84D;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">🐾</div>
+    <div class="status-pill">
+      <span class="status-dot"></span>
+      Verification Successful
+    </div>
+    <h1>You're All Set!</h1>
+    <p>Your Petio account is now verified and active. You can return to the Petio app on your phone, and it will unlock automatically.</p>
+    <a href="petio://auth-callback" class="app-link">Open Petio App</a>
+  </div>
+</body>
+</html>

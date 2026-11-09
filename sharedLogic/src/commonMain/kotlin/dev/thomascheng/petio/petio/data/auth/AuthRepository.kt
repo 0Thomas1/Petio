@@ -5,9 +5,15 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.serialization.Serializable
 
@@ -16,6 +22,7 @@ sealed class AuthState {
     data object Loading : AuthState()
     data class Authenticated(val userId: String, val email: String) : AuthState()
     data class Deactivated(val userId: String, val email: String) : AuthState()
+    data class NeedsEmailConfirmation(val email: String, val pass: String) : AuthState()
     data class Error(val message: String) : AuthState()
 }
 
@@ -33,6 +40,7 @@ class AuthRepository(private val client: SupabaseClient? = null) {
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
+    private var confirmationJob: Job? = null
 
     suspend fun signUp(email: String, pass: String): Result<Unit> {
         val c = client ?: return Result.failure(IllegalStateException("SupabaseClient not configured"))
@@ -43,13 +51,54 @@ class AuthRepository(private val client: SupabaseClient? = null) {
                 this.password = pass
             }
             val user = c.auth.currentUserOrNull()
-            if (user != null) {
+            val session = c.auth.currentSessionOrNull()
+            if (user != null && session != null) {
                 _authState.value = AuthState.Authenticated(user.id, user.email ?: email)
             } else {
-                _authState.value = AuthState.Unauthenticated
+                // Email confirmation required by Supabase
+                _authState.value = AuthState.NeedsEmailConfirmation(email, pass)
+                startVerificationPolling(email, pass)
             }
         }.onFailure {
             _authState.value = AuthState.Error(it.message ?: "Sign up failed")
+        }
+    }
+
+    fun startVerificationPolling(email: String, pass: String) {
+        confirmationJob?.cancel()
+        val c = client ?: return
+        confirmationJob = CoroutineScope(Dispatchers.Default).launch {
+            while (isActive) {
+                delay(3000)
+                val result = runCatching {
+                    c.auth.signInWith(Email) {
+                        this.email = email
+                        this.password = pass
+                    }
+                }
+                if (result.isSuccess) {
+                    val user = c.auth.currentUserOrNull()
+                    if (user != null) {
+                        _authState.value = AuthState.Authenticated(user.id, user.email ?: email)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelVerificationPolling() {
+        confirmationJob?.cancel()
+        _authState.value = AuthState.Unauthenticated
+    }
+
+    suspend fun resendConfirmationEmail(email: String, pass: String): Result<Unit> {
+        val c = client ?: return Result.failure(IllegalStateException("SupabaseClient not configured"))
+        return runCatching {
+            c.auth.signUpWith(Email) {
+                this.email = email
+                this.password = pass
+            }
         }
     }
 

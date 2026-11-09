@@ -56,6 +56,8 @@ fun AuthScreen(
     onResetPassword: (email: String) -> Unit,
     onReactivateAccount: () -> Unit,
     onContinueAsGuest: () -> Unit,
+    onResendConfirmationEmail: (email: String, pass: String) -> Unit = { _, _ -> },
+    onCancelConfirmation: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = PetioTheme.colors
@@ -69,6 +71,102 @@ fun AuthScreen(
     var showForgotPasswordSheet by remember { mutableStateOf(false) }
     var resetEmail by remember { mutableStateOf("") }
     var resetSuccessMessage by remember { mutableStateOf<String?>(null) }
+
+    // Dedicated "Waiting for Verification" Screen (Auto-detects cross-device confirmation!)
+    if (authState is AuthState.NeedsEmailConfirmation) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(90.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .border(1.dp, colors.careBlue.copy(alpha = 0.5f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = "✉️", fontSize = 42.sp)
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = "Check Your Email",
+                style = PetioTheme.typography.largeTitle,
+                color = colors.textPrimary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "We sent a confirmation link to:\n${authState.email}",
+                style = PetioTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Click the link in your email on this phone or any computer. This screen will automatically detect verification and unlock your app.",
+                style = PetioTheme.typography.caption.copy(fontSize = 13.sp),
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = colors.careBlue,
+                    strokeWidth = 2.dp
+                )
+                Text(
+                    text = "Listening for verification...",
+                    style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
+                    color = colors.careBlue,
+                    modifier = Modifier.padding(start = 10.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(
+                onClick = { onResendConfirmationEmail(authState.email, authState.pass) },
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text("Resend Confirmation Email", color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            TextButton(onClick = onCancelConfirmation) {
+                Text("Cancel / Use another email", color = colors.textSecondary)
+            }
+        }
+        return
+    }
 
     // 30-Day Soft Deactivation Recovery Dialog (Apple 5.1.1v)
     if (authState is AuthState.Deactivated) {
