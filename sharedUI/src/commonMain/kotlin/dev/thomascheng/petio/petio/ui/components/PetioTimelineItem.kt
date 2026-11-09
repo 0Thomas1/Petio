@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,10 +50,18 @@ fun PetioTimelineItem(
     val colors = PetioTheme.colors
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    val badgeType = when (event.category) {
+        "meal" -> PetioBadgeType.MEAL
+        "activity" -> PetioBadgeType.WALK
+        "medication" -> PetioBadgeType.VET
+        "mood" -> PetioBadgeType.MOOD
+        else -> PetioBadgeType.POTTY
+    }
+
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Entry", color = colors.textPrimary) },
+            title = { Text("Delete Entry", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to delete this ${event.title} entry?", color = colors.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {
@@ -81,7 +88,7 @@ fun PetioTimelineItem(
     ) {
         // Time column
         Column(
-            modifier = Modifier.width(60.dp),
+            modifier = Modifier.width(55.dp),
             horizontalAlignment = Alignment.End
         ) {
             Text(
@@ -99,7 +106,7 @@ fun PetioTimelineItem(
         // Vertical indicator dot and line
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 2.dp)
+            modifier = Modifier.padding(top = 4.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -118,8 +125,8 @@ fun PetioTimelineItem(
             Box(
                 modifier = Modifier
                     .width(2.dp)
-                    .height(48.dp)
-                    .background(colors.divider.copy(alpha = 0.5f))
+                    .height(52.dp)
+                    .background(colors.divider.copy(alpha = 0.6f))
             )
         }
 
@@ -129,46 +136,49 @@ fun PetioTimelineItem(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
                 .clickable { showDeleteConfirm = true }
                 .padding(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = event.icon, fontSize = 16.sp, modifier = Modifier.padding(end = 6.dp))
+                PetioIconBadge(
+                    type = badgeType,
+                    size = 32.dp,
+                    iconSize = 14
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = event.title,
                         style = PetioTheme.typography.headline.copy(fontSize = 14.sp),
                         color = colors.textPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
+                    if (!event.notes.isNullOrBlank()) {
+                        Text(
+                            text = event.notes,
+                            style = PetioTheme.typography.caption.copy(fontSize = 12.sp),
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
-            }
-
-            if (!event.notes.isNullOrBlank()) {
-                Text(
-                    text = event.notes,
-                    style = PetioTheme.typography.caption.copy(fontSize = 12.sp),
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
             }
 
             if (event.tags.isNotEmpty()) {
                 Row(
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 8.dp, start = 42.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     event.tags.forEach { tag ->
                         Text(
                             text = tag,
-                            style = PetioTheme.typography.caption.copy(fontSize = 10.sp),
+                            style = PetioTheme.typography.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
                             color = colors.textSecondary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))

@@ -167,17 +167,20 @@ fun WeightTrendCanvasChart(
                 // Plot points & curve
                 val stepX = width / (weights.size - 1).coerceAtLeast(1)
                 val path = Path()
+                val fillPath = Path()
                 weights.forEachIndexed { index, weight ->
                     val x = index * stepX
                     val y = getY(weight)
                     if (index == 0) {
                         path.moveTo(x, y)
+                        fillPath.moveTo(x, y)
                     } else {
                         val prevX = (index - 1) * stepX
                         val prevY = getY(weights[index - 1])
                         val cX1 = prevX + (x - prevX) / 2f
                         val cX2 = prevX + (x - prevX) / 2f
                         path.cubicTo(cX1, prevY, cX2, y, x, y)
+                        fillPath.cubicTo(cX1, prevY, cX2, y, x, y)
                     }
 
                     // Draw data point dots
@@ -187,6 +190,18 @@ fun WeightTrendCanvasChart(
                         center = Offset(x, y)
                     )
                 }
+
+                // Fill gradient beneath curve
+                fillPath.lineTo(width, height)
+                fillPath.lineTo(0f, height)
+                fillPath.close()
+
+                drawPath(
+                    path = fillPath,
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(colors.activityGreen.copy(alpha = 0.2f), Color.Transparent)
+                    )
+                )
 
                 drawPath(
                     path = path,

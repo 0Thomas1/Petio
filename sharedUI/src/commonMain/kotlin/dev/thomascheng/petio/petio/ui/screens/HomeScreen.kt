@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,6 +104,24 @@ fun HomeScreen(
             .background(colors.background)
             .padding(horizontal = 16.dp)
     ) {
+        // Warm Greeting Banner
+        item {
+            Column(modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) {
+                Text(
+                    text = "Welcome to ${activePet?.name ?: "Pet"}'s Day 🐾",
+                    style = PetioTheme.typography.title.copy(fontSize = 18.sp),
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Track meals, walks, and wellness milestones.",
+                    style = PetioTheme.typography.caption,
+                    color = colors.textSecondary
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+
         // 1. Calendar 7-Day Strip
         item {
             PetioCalendarStrip(
@@ -322,9 +342,9 @@ private fun RingLegendRow(color: Color, label: String, value: String) {
         Box(
             modifier = Modifier
                 .padding(end = 8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .size(10.dp)
+                .clip(CircleShape)
                 .background(color)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
         )
         Text(
             text = "$label: ",
@@ -333,7 +353,7 @@ private fun RingLegendRow(color: Color, label: String, value: String) {
         )
         Text(
             text = value,
-            style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+            style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
             color = PetioTheme.colors.textPrimary
         )
     }

@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -34,25 +36,25 @@ fun PetioQuickActionRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         QuickActionButton(
-            emoji = "🍲",
+            badgeType = PetioBadgeType.MEAL,
             label = "Meal",
             onClick = onMealClick,
             modifier = Modifier.weight(1f)
         )
         QuickActionButton(
-            emoji = "🦮",
+            badgeType = PetioBadgeType.WALK,
             label = "Walk",
             onClick = onWalkClick,
             modifier = Modifier.weight(1f)
         )
         QuickActionButton(
-            emoji = "💩",
+            badgeType = PetioBadgeType.POTTY,
             label = "Potty",
             onClick = onBathroomClick,
             modifier = Modifier.weight(1f)
         )
         QuickActionButton(
-            emoji = "😊",
+            badgeType = PetioBadgeType.MOOD,
             label = "Mood",
             onClick = onMoodClick,
             modifier = Modifier.weight(1f)
@@ -62,7 +64,7 @@ fun PetioQuickActionRow(
 
 @Composable
 private fun QuickActionButton(
-    emoji: String,
+    badgeType: PetioBadgeType,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -71,20 +73,27 @@ private fun QuickActionButton(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
-            .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
             .clickable { onClick() }
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(text = emoji, fontSize = 20.sp)
+        PetioIconBadge(
+            type = badgeType,
+            size = 38.dp,
+            iconSize = 18
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
-            style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.textPrimary,
-            modifier = Modifier.padding(top = 4.dp)
+            style = PetioTheme.typography.caption.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            ),
+            color = colors.textPrimary
         )
     }
 }
