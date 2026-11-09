@@ -4,5 +4,9 @@
     <dict>
         <key>CADisableMinimumFrameDurationOnPhone</key>
         <true/>
+        <key>NSPhotoLibraryUsageDescription</key>
+        <string>Petio needs access to your photo library to select pet avatars and attach vet invoices.</string>
+        <key>NSCameraUsageDescription</key>
+        <string>Petio needs access to your camera to take photos of pet medical records and receipts.</string>
     </dict>
 </plist>
