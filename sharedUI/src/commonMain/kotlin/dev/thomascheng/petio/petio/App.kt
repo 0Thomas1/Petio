@@ -44,6 +44,7 @@ import dev.thomascheng.petio.petio.ui.sheets.PetSwitcherBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -175,8 +176,8 @@ fun App(container: PetioAppContainer? = null) {
                         id = m.id,
                         icon = "🍲",
                         title = "Meal • ${m.portionValue.toInt()}${m.portionUnit} ${m.foodType.replaceFirstChar { it.uppercase() }}",
-                        time = m.loggedAt.takeLast(8).take(5),
-                        date = m.loggedAt.take(10),
+                        time = formatLogTimeTo24Hr(m.loggedAt),
+                        date = extractLogLocalDate(m.loggedAt),
                         notes = m.notes ?: "Appetite: ${m.appetite}",
                         tags = listOf(m.foodType.replaceFirstChar { it.uppercase() }, m.appetite),
                         category = "meal"
@@ -189,8 +190,8 @@ fun App(container: PetioAppContainer? = null) {
                         id = a.id,
                         icon = if (a.activityType == "run") "🏃" else "🦮",
                         title = "${a.activityType.replaceFirstChar { it.uppercase() }} • ${a.durationMinutes}m",
-                        time = a.loggedAt.takeLast(8).take(5),
-                        date = a.loggedAt.take(10),
+                        time = formatLogTimeTo24Hr(a.loggedAt),
+                        date = extractLogLocalDate(a.loggedAt),
                         notes = a.notes,
                         tags = listOf(a.activityType.replaceFirstChar { it.uppercase() }, "${a.durationMinutes}m"),
                         category = "activity"
@@ -203,8 +204,8 @@ fun App(container: PetioAppContainer? = null) {
                         id = b.id,
                         icon = "💧",
                         title = "${b.eliminationType.replaceFirstChar { it.uppercase() }} Elimination",
-                        time = b.loggedAt.takeLast(8).take(5),
-                        date = b.loggedAt.take(10),
+                        time = formatLogTimeTo24Hr(b.loggedAt),
+                        date = extractLogLocalDate(b.loggedAt),
                         notes = b.notes ?: if (b.hasAbnormality) "⚠️ Abnormality flagged" else null,
                         tags = listOfNotNull(b.eliminationType, b.stoolScore, if (b.hasAbnormality) "Abnormal" else null),
                         category = "bathroom"
@@ -217,8 +218,8 @@ fun App(container: PetioAppContainer? = null) {
                         id = mood.id,
                         icon = "✨",
                         title = "Mood: ${mood.mood.replaceFirstChar { it.uppercase() }}",
-                        time = mood.loggedAt.takeLast(8).take(5),
-                        date = mood.loggedAt.take(10),
+                        time = formatLogTimeTo24Hr(mood.loggedAt),
+                        date = extractLogLocalDate(mood.loggedAt),
                         notes = mood.notes ?: "Energy: ${mood.energyLevel}",
                         tags = listOf(mood.mood, mood.energyLevel),
                         category = "mood"
@@ -498,5 +499,31 @@ fun App(container: PetioAppContainer? = null) {
                 onDismiss = { showPetSwitcher = false }
             )
         }
+    }
+}
+
+private fun formatLogTimeTo24Hr(isoString: String): String {
+    return runCatching {
+        val instant = Instant.parse(isoString)
+        val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
+        val h = local.hour.toString().padStart(2, '0')
+        val m = local.minute.toString().padStart(2, '0')
+        "$h:$m"
+    }.getOrElse {
+        if (isoString.contains("T")) {
+            isoString.substringAfter("T").take(5)
+        } else {
+            isoString.take(5)
+        }
+    }
+}
+
+private fun extractLogLocalDate(isoString: String): String {
+    return runCatching {
+        val instant = Instant.parse(isoString)
+        val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
+        local.date.toString()
+    }.getOrElse {
+        isoString.take(10)
     }
 }
