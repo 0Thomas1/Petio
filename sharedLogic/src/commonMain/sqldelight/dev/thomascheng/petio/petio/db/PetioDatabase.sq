@@ -137,6 +137,9 @@ SELECT * FROM pets WHERE id = ?;
 deletePetSoft:
 UPDATE pets SET is_active = 0, sync_status = 'PENDING' WHERE id = ?;
 
+migrateGuestPets:
+UPDATE pets SET owner_id = ?, sync_status = 'PENDING' WHERE owner_id = 'guest_owner';
+
 -- Weight Queries
 insertWeightLog:
 INSERT OR REPLACE INTO weight_logs (id, pet_id, weight, logged_at, notes, sync_status)

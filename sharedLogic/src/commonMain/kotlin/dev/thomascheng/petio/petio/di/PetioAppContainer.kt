@@ -1,0 +1,34 @@
+package dev.thomascheng.petio.petio.di
+
+import app.cash.sqldelight.db.SqlDriver
+import dev.thomascheng.petio.petio.data.auth.AuthRepository
+import dev.thomascheng.petio.petio.data.medical.VaccinationRepository
+import dev.thomascheng.petio.petio.data.medical.VetVisitRepository
+import dev.thomascheng.petio.petio.data.medical.WeightRepository
+import dev.thomascheng.petio.petio.data.pets.PetRepository
+import dev.thomascheng.petio.petio.data.supabase.SupabaseConfig
+import dev.thomascheng.petio.petio.data.wellness.ActivityRepository
+import dev.thomascheng.petio.petio.data.wellness.BathroomRepository
+import dev.thomascheng.petio.petio.data.wellness.MealRepository
+import dev.thomascheng.petio.petio.data.wellness.MoodRepository
+import dev.thomascheng.petio.petio.db.PetioDatabase
+import dev.thomascheng.petio.petio.domain.ActivePetManager
+import io.github.jan.supabase.SupabaseClient
+
+class PetioAppContainer(
+    val driver: SqlDriver,
+    val client: SupabaseClient? = SupabaseConfig.client
+) {
+    val db: PetioDatabase = PetioDatabase(driver)
+
+    val authRepository: AuthRepository = AuthRepository(client)
+    val petRepository: PetRepository = PetRepository(db, client)
+    val mealRepository: MealRepository = MealRepository(db, client)
+    val activityRepository: ActivityRepository = ActivityRepository(db, client)
+    val bathroomRepository: BathroomRepository = BathroomRepository(db, client)
+    val moodRepository: MoodRepository = MoodRepository(db, client)
+    val weightRepository: WeightRepository = WeightRepository(db, client)
+    val vaccinationRepository: VaccinationRepository = VaccinationRepository(db, client)
+    val vetVisitRepository: VetVisitRepository = VetVisitRepository(db, client)
+    val activePetManager: ActivePetManager = ActivePetManager()
+}

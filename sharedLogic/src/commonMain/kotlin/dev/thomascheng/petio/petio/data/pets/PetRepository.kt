@@ -127,6 +127,52 @@ class PetRepository(
         }
     }
 
+    suspend fun pullPetsFromCloud(ownerId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        val c = client ?: return@withContext Result.failure(IllegalStateException("SupabaseClient not configured"))
+        runCatching {
+            val remotePets = c.postgrest["pets"].select {
+                filter {
+                    eq("owner_id", ownerId)
+                    eq("is_active", true)
+                }
+            }.decodeList<Pet>()
+
+            remotePets.forEach { pet ->
+                val localPet = db.petioDatabaseQueries.selectPetById(pet.id).executeAsOneOrNull()
+                if (localPet == null || localPet.sync_status != "PENDING") {
+                    db.petioDatabaseQueries.insertPet(
+                        id = pet.id,
+                        owner_id = pet.ownerId,
+                        name = pet.name,
+                        species = pet.species,
+                        breed = pet.breed,
+                        birth_date = pet.birthDate,
+                        gender = pet.gender,
+                        is_neutered = if (pet.isNeutered) 1L else 0L,
+                        microchip_id = pet.microchipId,
+                        avatar_url = pet.avatarUrl,
+                        target_weight = pet.targetWeight,
+                        weight_unit = pet.weightUnit,
+                        is_active = if (pet.isActive) 1L else 0L,
+                        sync_status = "SYNCED"
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun migrateGuestPets(newOwnerId: String) = withContext(Dispatchers.Default) {
+        db.petioDatabaseQueries.migrateGuestPets(newOwnerId)
+        if (client != null) {
+            val migrated = db.petioDatabaseQueries.selectPetsByOwner(newOwnerId).executeAsList()
+            migrated.forEach { pet ->
+                runCatching {
+                    client.postgrest["pets"].upsert(pet.toDomain())
+                }
+            }
+        }
+    }
+
     private fun dev.thomascheng.petio.petio.db.Pets.toDomain(): Pet {
         return Pet(
             id = id,
