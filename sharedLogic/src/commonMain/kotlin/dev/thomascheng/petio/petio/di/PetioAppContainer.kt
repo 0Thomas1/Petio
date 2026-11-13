@@ -7,17 +7,20 @@ import dev.thomascheng.petio.petio.data.medical.VetVisitRepository
 import dev.thomascheng.petio.petio.data.medical.WeightRepository
 import dev.thomascheng.petio.petio.data.pets.PetRepository
 import dev.thomascheng.petio.petio.data.supabase.SupabaseConfig
+import dev.thomascheng.petio.petio.data.sync.SyncEngine
 import dev.thomascheng.petio.petio.data.wellness.ActivityRepository
 import dev.thomascheng.petio.petio.data.wellness.BathroomRepository
 import dev.thomascheng.petio.petio.data.wellness.MealRepository
 import dev.thomascheng.petio.petio.data.wellness.MoodRepository
 import dev.thomascheng.petio.petio.db.PetioDatabase
 import dev.thomascheng.petio.petio.domain.ActivePetManager
+import dev.thomascheng.petio.petio.network.NetworkMonitor
 import io.github.jan.supabase.SupabaseClient
 
 class PetioAppContainer(
     val driver: SqlDriver,
-    val client: SupabaseClient? = SupabaseConfig.client
+    val client: SupabaseClient? = SupabaseConfig.client,
+    val networkMonitor: NetworkMonitor? = null
 ) {
     val db: PetioDatabase = PetioDatabase(driver)
 
@@ -31,4 +34,5 @@ class PetioAppContainer(
     val vaccinationRepository: VaccinationRepository = VaccinationRepository(db, client)
     val vetVisitRepository: VetVisitRepository = VetVisitRepository(db, client)
     val activePetManager: ActivePetManager = ActivePetManager()
+    val syncEngine: SyncEngine = SyncEngine(db, client, networkMonitor)
 }

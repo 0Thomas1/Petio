@@ -50,6 +50,7 @@ fun App(container: PetioAppContainer? = null) {
         val scope = rememberCoroutineScope()
         val authRepo = container?.authRepository ?: remember { AuthRepository.create() }
         val authState by authRepo.authState.collectAsState()
+        val isOnline by (container?.networkMonitor?.isOnline?.collectAsState() ?: remember { mutableStateOf(true) })
 
         var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
         var showPetSwitcher by remember { mutableStateOf(false) }
@@ -66,8 +67,15 @@ fun App(container: PetioAppContainer? = null) {
                 if (container != null) {
                     val userId = (authState as AuthState.Authenticated).userId
                     container.petRepository.migrateGuestPets(userId)
+                    container.syncEngine.flushPendingSync()
                     container.petRepository.pullPetsFromCloud(userId)
                 }
+            }
+        }
+
+        LaunchedEffect(isOnline) {
+            if (isOnline && container != null && authState is AuthState.Authenticated) {
+                container.syncEngine.flushPendingSync()
             }
         }
 
@@ -243,6 +251,7 @@ fun App(container: PetioAppContainer? = null) {
                 if (currentScreen !is Screen.AddPet && currentScreen !is Screen.Auth) {
                     PetioTopBar(
                         activePet = activePet,
+                        isOffline = !isOnline,
                         onSwitchPetClicked = { showPetSwitcher = true }
                     )
                 }

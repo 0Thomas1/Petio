@@ -182,24 +182,25 @@ class PetRepository(
             }
         }
     }
-
-    private fun dev.thomascheng.petio.petio.db.Pets.toDomain(): Pet {
-        return Pet(
-            id = id,
-            ownerId = owner_id,
-            name = name,
-            species = species,
-            breed = breed,
-            birthDate = birth_date,
-            gender = gender,
-            isNeutered = is_neutered == 1L,
-            microchipId = microchip_id,
-            avatarUrl = avatar_url,
-            targetWeight = target_weight,
-            weightUnit = weight_unit,
-            activityGoalMins = activity_goal_mins.toInt(),
-            dailyMeals = daily_meals.toInt(),
-            isActive = is_active == 1L
-        )
-    }
 }
+
+internal fun dev.thomascheng.petio.petio.db.Pets.toDomain(): Pet {
+    return Pet(
+        id = id,
+        ownerId = owner_id,
+        name = name,
+        species = species,
+        breed = breed,
+        birthDate = birth_date,
+        gender = gender,
+        isNeutered = is_neutered == 1L,
+        microchipId = microchip_id,
+        avatarUrl = avatar_url,
+        targetWeight = target_weight,
+        weightUnit = weight_unit,
+        activityGoalMins = activity_goal_mins.toInt(),
+        dailyMeals = daily_meals.toInt(),
+        isActive = is_active == 1L
+    )
+}
+
