@@ -108,13 +108,12 @@ fun ProfileScreen(
                         style = PetioTheme.typography.body.copy(fontSize = 14.sp),
                         color = colors.textSecondary
                     )
-                    if (activePet?.targetWeight != null) {
-                        Text(
-                            text = "Target Weight: ${activePet.targetWeight} ${activePet.weightUnit}",
-                            style = PetioTheme.typography.caption,
-                            color = colors.primaryAmber
-                        )
-                    }
+                    val targetW = activePet?.targetWeight ?: 0.0
+                    Text(
+                        text = "Target Weight: $targetW ${activePet?.weightUnit ?: "kg"}",
+                        style = PetioTheme.typography.caption,
+                        color = colors.primaryAmber
+                    )
                 }
             }
         }

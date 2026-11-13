@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,11 +38,15 @@ fun WeightTrendCanvasChart(
     weights: List<Double>,
     targetWeight: Double?,
     unit: String = "kg",
+    onLogWeightClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = PetioTheme.colors
     var selectedTimeframe by remember { mutableStateOf("6M") }
     val timeframes = listOf("1M", "6M", "1Y", "All")
+
+    val effectiveTarget = if (targetWeight != null && targetWeight > 0.0) targetWeight else 0.0
+    val latestWeight = weights.lastOrNull() ?: 0.0
 
     Column(
         modifier = modifier
@@ -51,55 +56,74 @@ fun WeightTrendCanvasChart(
             .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
             .padding(16.dp)
     ) {
-        // Header with Timeframe Pills
+        // Header with Timeframe Pills and "+ Log Weight" button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Weight Trend",
                     style = PetioTheme.typography.headline.copy(fontSize = 16.sp),
                     color = colors.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
-                val latestWeight = weights.lastOrNull()
-                if (latestWeight != null) {
-                    Text(
-                        text = "Current: $latestWeight $unit${if (targetWeight != null) " • Target: $targetWeight $unit" else ""}",
-                        style = PetioTheme.typography.caption,
-                        color = colors.textSecondary
-                    )
-                }
+                Text(
+                    text = "Current: $latestWeight $unit • Target: $effectiveTarget $unit",
+                    style = PetioTheme.typography.caption,
+                    color = colors.textSecondary
+                )
             }
 
-            // Timeframe pills
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.background)
-                    .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
-                    .padding(2.dp)
-            ) {
-                timeframes.forEach { tf ->
-                    val isSelected = tf == selectedTimeframe
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) colors.textPrimary else Color.Transparent)
-                            .clickable { selectedTimeframe = tf }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = tf,
-                            style = PetioTheme.typography.caption.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = if (isSelected) colors.surface else colors.textSecondary
-                        )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Timeframe pills
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.background)
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                        .padding(2.dp)
+                ) {
+                    timeframes.forEach { tf ->
+                        val isSelected = tf == selectedTimeframe
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) colors.textPrimary else Color.Transparent)
+                                .clickable { selectedTimeframe = tf }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = tf,
+                                style = PetioTheme.typography.caption.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (isSelected) colors.surface else colors.textSecondary
+                            )
+                        }
                     }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // + Log Button
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.nutritionAmber)
+                        .clickable { onLogWeightClick() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "+ Log",
+                        style = PetioTheme.typography.caption.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        ),
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -114,6 +138,7 @@ fun WeightTrendCanvasChart(
                     .height(140.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(colors.background)
+                    .clickable { onLogWeightClick() }
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -121,15 +146,15 @@ fun WeightTrendCanvasChart(
                     Text(text = "⚖️", fontSize = 28.sp)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (weights.isEmpty()) "No weight recorded yet" else "Baseline weight recorded (${weights.first()} $unit)",
+                        text = if (weights.isEmpty()) "No weigh-ins logged yet" else "Baseline recorded ($latestWeight $unit)",
                         style = PetioTheme.typography.headline.copy(fontSize = 13.sp),
                         color = colors.textPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Log at least 3 weigh-ins to generate your pet's curve.",
+                        text = "Tap here or '+ Log' above to record weights.",
                         style = PetioTheme.typography.caption,
-                        color = colors.textSecondary
+                        color = colors.nutritionAmber
                     )
                 }
             }
@@ -142,8 +167,8 @@ fun WeightTrendCanvasChart(
                 val width = size.width
                 val height = size.height
 
-                val minVal = listOfNotNull(weights.minOrNull(), targetWeight).minOrNull() ?: 0.0
-                val maxVal = listOfNotNull(weights.maxOrNull(), targetWeight).maxOrNull() ?: 10.0
+                val minVal = listOfNotNull(weights.minOrNull(), if (effectiveTarget > 0) effectiveTarget else null).minOrNull() ?: 0.0
+                val maxVal = listOfNotNull(weights.maxOrNull(), if (effectiveTarget > 0) effectiveTarget else null).maxOrNull() ?: 10.0
                 val minW = minVal * 0.95
                 val maxW = maxVal * 1.05
                 val range = if (maxW > minW) (maxW - minW) else 1.0
@@ -152,9 +177,9 @@ fun WeightTrendCanvasChart(
                     return (height - ((weight - minW) / range * height)).toFloat()
                 }
 
-                // Draw target guideline (dashed)
-                if (targetWeight != null) {
-                    val targetY = getY(targetWeight)
+                // Draw target guideline (dashed) ONLY if target > 0
+                if (effectiveTarget > 0.0) {
+                    val targetY = getY(effectiveTarget)
                     drawLine(
                         color = colors.nutritionAmber.copy(alpha = 0.5f),
                         start = Offset(0f, targetY),

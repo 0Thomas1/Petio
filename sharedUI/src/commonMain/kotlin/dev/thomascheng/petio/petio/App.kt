@@ -403,6 +403,24 @@ fun App(container: PetioAppContainer? = null) {
                                 }
                             }
                         },
+                        onLogWeight = { weight, notes, date ->
+                            activePet?.let { pet ->
+                                scope.launch {
+                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+                                    val loggedAt = if (date == todayStr) {
+                                        Clock.System.now().toString()
+                                    } else {
+                                        "${date}T12:00:00Z"
+                                    }
+                                    container?.weightRepository?.logWeight(
+                                        petId = pet.id,
+                                        weight = weight,
+                                        notes = notes,
+                                        loggedAt = loggedAt
+                                    )
+                                }
+                            }
+                        },
                         onMedicationToggle = { _, _ -> }
                     )
                     is Screen.Profile -> ProfileScreen(

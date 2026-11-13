@@ -399,7 +399,7 @@ fun AddPetScreen(
                     errorText = "Please enter a pet name."
                     return@Button
                 }
-                val weight = targetWeightText.toDoubleOrNull()
+                val weight = targetWeightText.toDoubleOrNull() ?: 0.0
                 onPetSaved(
                     name.trim(),
                     species.lowercase(),

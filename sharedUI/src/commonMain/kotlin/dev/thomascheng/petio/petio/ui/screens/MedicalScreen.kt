@@ -43,6 +43,7 @@ import dev.thomascheng.petio.petio.ui.components.VaccinationCard
 import dev.thomascheng.petio.petio.ui.components.VetVisitCard
 import dev.thomascheng.petio.petio.ui.components.WeightTrendCanvasChart
 import dev.thomascheng.petio.petio.ui.sheets.LogVetVisitBottomSheet
+import dev.thomascheng.petio.petio.ui.sheets.LogWeightBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
 @Composable
@@ -101,6 +102,7 @@ fun MedicalScreen(
         docPath: String?,
         linkedVaccines: List<String>
     ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onLogWeight: (weight: Double, notes: String?, date: String) -> Unit = { _, _, _ -> },
     onMedicationToggle: (id: String, taken: Boolean) -> Unit = { _, _ -> },
     onShareDocument: (title: String, text: String) -> Unit = { _, _ -> }
 ) {
@@ -109,6 +111,7 @@ fun MedicalScreen(
     val sections = listOf("All", "Vet Visits", "Vaccines", "Medications")
 
     var showLogVisitSheet by remember { mutableStateOf(false) }
+    var showLogWeightSheet by remember { mutableStateOf(false) }
     var viewingDocumentPath by remember { mutableStateOf<String?>(null) }
 
     // Calculate annual vet spend
@@ -261,7 +264,8 @@ fun MedicalScreen(
                 WeightTrendCanvasChart(
                     weights = weights,
                     targetWeight = activePet?.targetWeight,
-                    unit = activePet?.weightUnit ?: "kg"
+                    unit = activePet?.weightUnit ?: "kg",
+                    onLogWeightClick = { showLogWeightSheet = true }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -385,6 +389,17 @@ fun MedicalScreen(
             onSaveVisit = { date, clinic, doctor, type, diagnosis, notes, cost, docPath, linkedVaccines ->
                 onLogVetVisit(date, clinic, doctor, type, diagnosis, notes, cost, docPath, linkedVaccines)
                 showLogVisitSheet = false
+            }
+        )
+    }
+
+    // Modal Sheet for Logging Weight
+    if (showLogWeightSheet) {
+        LogWeightBottomSheet(
+            unit = activePet?.weightUnit ?: "kg",
+            onDismiss = { showLogWeightSheet = false },
+            onSaveWeight = { weight, notes, date ->
+                onLogWeight(weight, notes, date)
             }
         )
     }
