@@ -43,6 +43,9 @@ import dev.thomascheng.petio.petio.ui.screens.VetSummaryScreen
 import dev.thomascheng.petio.petio.ui.sheets.PetSwitcherBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun App(container: PetioAppContainer? = null) {
@@ -173,6 +176,7 @@ fun App(container: PetioAppContainer? = null) {
                         icon = "🍲",
                         title = "Meal • ${m.portionValue.toInt()}${m.portionUnit} ${m.foodType.replaceFirstChar { it.uppercase() }}",
                         time = m.loggedAt.takeLast(8).take(5),
+                        date = m.loggedAt.take(10),
                         notes = m.notes ?: "Appetite: ${m.appetite}",
                         tags = listOf(m.foodType.replaceFirstChar { it.uppercase() }, m.appetite),
                         category = "meal"
@@ -186,6 +190,7 @@ fun App(container: PetioAppContainer? = null) {
                         icon = if (a.activityType == "run") "🏃" else "🦮",
                         title = "${a.activityType.replaceFirstChar { it.uppercase() }} • ${a.durationMinutes}m",
                         time = a.loggedAt.takeLast(8).take(5),
+                        date = a.loggedAt.take(10),
                         notes = a.notes,
                         tags = listOf(a.activityType.replaceFirstChar { it.uppercase() }, "${a.durationMinutes}m"),
                         category = "activity"
@@ -199,6 +204,7 @@ fun App(container: PetioAppContainer? = null) {
                         icon = "💧",
                         title = "${b.eliminationType.replaceFirstChar { it.uppercase() }} Elimination",
                         time = b.loggedAt.takeLast(8).take(5),
+                        date = b.loggedAt.take(10),
                         notes = b.notes ?: if (b.hasAbnormality) "⚠️ Abnormality flagged" else null,
                         tags = listOfNotNull(b.eliminationType, b.stoolScore, if (b.hasAbnormality) "Abnormal" else null),
                         category = "bathroom"
@@ -212,6 +218,7 @@ fun App(container: PetioAppContainer? = null) {
                         icon = "✨",
                         title = "Mood: ${mood.mood.replaceFirstChar { it.uppercase() }}",
                         time = mood.loggedAt.takeLast(8).take(5),
+                        date = mood.loggedAt.take(10),
                         notes = mood.notes ?: "Energy: ${mood.energyLevel}",
                         tags = listOf(mood.mood, mood.energyLevel),
                         category = "mood"
@@ -284,50 +291,78 @@ fun App(container: PetioAppContainer? = null) {
                         onDeleteTimelineEvent = { eventId ->
                             // Local delete if needed
                         },
-                        onLogMeal = { food, portion, unit, appetite ->
+                        onLogMeal = { food, portion, unit, appetite, date ->
                             activePet?.let { pet ->
                                 scope.launch {
+                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+                                    val loggedAt = if (date == todayStr) {
+                                        Clock.System.now().toString()
+                                    } else {
+                                        "${date}T12:00:00Z"
+                                    }
                                     container?.mealRepository?.logMeal(
                                         petId = pet.id,
                                         foodType = food,
                                         portionValue = portion,
                                         portionUnit = unit,
-                                        appetite = appetite
+                                        appetite = appetite,
+                                        loggedAt = loggedAt
                                     )
                                 }
                             }
                         },
-                        onLogActivity = { type, mins, notes ->
+                        onLogActivity = { type, mins, notes, date ->
                             activePet?.let { pet ->
                                 scope.launch {
+                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+                                    val loggedAt = if (date == todayStr) {
+                                        Clock.System.now().toString()
+                                    } else {
+                                        "${date}T12:00:00Z"
+                                    }
                                     container?.activityRepository?.logActivity(
                                         petId = pet.id,
                                         activityType = type,
                                         durationMinutes = mins,
-                                        notes = notes
+                                        notes = notes,
+                                        loggedAt = loggedAt
                                     )
                                 }
                             }
                         },
-                        onLogBathroom = { type, stool, abnormal ->
+                        onLogBathroom = { type, stool, abnormal, date ->
                             activePet?.let { pet ->
                                 scope.launch {
+                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+                                    val loggedAt = if (date == todayStr) {
+                                        Clock.System.now().toString()
+                                    } else {
+                                        "${date}T12:00:00Z"
+                                    }
                                     container?.bathroomRepository?.logBathroom(
                                         petId = pet.id,
                                         eliminationType = type,
                                         stoolScore = stool,
-                                        hasAbnormality = abnormal
+                                        hasAbnormality = abnormal,
+                                        loggedAt = loggedAt
                                     )
                                 }
                             }
                         },
-                        onLogMood = { energy, mood ->
+                        onLogMood = { energy, mood, date ->
                             activePet?.let { pet ->
                                 scope.launch {
+                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+                                    val loggedAt = if (date == todayStr) {
+                                        Clock.System.now().toString()
+                                    } else {
+                                        "${date}T12:00:00Z"
+                                    }
                                     container?.moodRepository?.logMood(
                                         petId = pet.id,
                                         energyLevel = energy,
-                                        mood = mood
+                                        mood = mood,
+                                        loggedAt = loggedAt
                                     )
                                 }
                             }

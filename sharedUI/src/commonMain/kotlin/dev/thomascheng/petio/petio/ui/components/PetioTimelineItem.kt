@@ -36,6 +36,7 @@ data class TimelineEventItem(
     val icon: String,
     val title: String,
     val time: String,
+    val date: String = "",
     val notes: String? = null,
     val tags: List<String> = emptyList(),
     val category: String // "meal", "activity", "bathroom", "mood", "medication"

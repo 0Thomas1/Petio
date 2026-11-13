@@ -44,6 +44,11 @@ import dev.thomascheng.petio.petio.ui.sheets.LogBathroomBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogMealBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogMoodBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun HomeScreen(
@@ -58,15 +63,20 @@ fun HomeScreen(
     urgentAlertSubtitle: String? = "Scheduled today at 10:00 AM",
     onUrgentAction: () -> Unit = {},
     onDeleteTimelineEvent: (String) -> Unit = {},
-    onLogMeal: (foodType: String, portion: Double, unit: String, appetite: String) -> Unit = { _, _, _, _ -> },
-    onLogActivity: (type: String, minutes: Int, notes: String?) -> Unit = { _, _, _ -> },
-    onLogBathroom: (type: String, stoolScore: String?, hasAbnormality: Boolean) -> Unit = { _, _, _ -> },
-    onLogMood: (energy: String, mood: String) -> Unit = { _, _ -> }
+    onLogMeal: (foodType: String, portion: Double, unit: String, appetite: String, date: String) -> Unit = { _, _, _, _, _ -> },
+    onLogActivity: (type: String, minutes: Int, notes: String?, date: String) -> Unit = { _, _, _, _ -> },
+    onLogBathroom: (type: String, stoolScore: String?, hasAbnormality: Boolean, date: String) -> Unit = { _, _, _, _ -> },
+    onLogMood: (energy: String, mood: String, date: String) -> Unit = { _, _, _ -> }
 ) {
     val colors = PetioTheme.colors
     val targetMins = activePet?.activityGoalMins ?: 45
     val targetMeals = activePet?.dailyMeals ?: 2
-    var selectedDate by remember { mutableStateOf("2026-11-08") }
+
+    // Dynamic Today's Date
+    val todayDate = remember {
+        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    }
+    var selectedDate by remember { mutableStateOf(todayDate.toString()) }
     var selectedCategory by remember { mutableStateOf("All") }
 
     var showMealSheet by remember { mutableStateOf(false) }
@@ -74,24 +84,47 @@ fun HomeScreen(
     var showBathroomSheet by remember { mutableStateOf(false) }
     var showMoodSheet by remember { mutableStateOf(false) }
 
-    val days = remember {
-        listOf(
-            CalendarDayItem("2026-11-02", "Mon", "2", false, 100),
-            CalendarDayItem("2026-11-03", "Tue", "3", false, 100),
-            CalendarDayItem("2026-11-04", "Wed", "4", false, 80),
-            CalendarDayItem("2026-11-05", "Thu", "5", false, 100),
-            CalendarDayItem("2026-11-06", "Fri", "6", false, 60),
-            CalendarDayItem("2026-11-07", "Sat", "7", false, 100),
-            CalendarDayItem("2026-11-08", "Sun", "8", true, 75)
-        )
+    // Dynamic 7-day strip from today backwards
+    val days = remember(todayDate, timelineEvents, activePet) {
+        val targetM = (activePet?.dailyMeals ?: 2).toFloat()
+        val targetA = (activePet?.activityGoalMins ?: 45).toFloat()
+        (6 downTo 0).map { daysAgo ->
+            val date = todayDate.minus(DatePeriod(days = daysAgo))
+            val dateStr = date.toString()
+            val dayOfWeekShort = date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
+            val dayOfMonth = date.dayOfMonth.toString()
+            val isToday = (daysAgo == 0)
+
+            val dayMealsCount = timelineEvents.count { it.date == dateStr && it.category == "meal" }
+            val dayWalkMins = timelineEvents.filter { it.date == dateStr && it.category == "activity" }
+                .sumOf { event ->
+                    event.tags.find { it.endsWith("m") }?.removeSuffix("m")?.toIntOrNull() ?: 0
+                }
+            val mealProgress = if (targetM > 0) (dayMealsCount / targetM).coerceIn(0f, 1f) else 0f
+            val actProgress = if (targetA > 0) (dayWalkMins / targetA).coerceIn(0f, 1f) else 0f
+            val avgCompletion = (((mealProgress + actProgress) / 2f) * 100f).toInt()
+
+            CalendarDayItem(
+                dateString = dateStr,
+                dayOfWeekShort = dayOfWeekShort,
+                dayOfMonth = dayOfMonth,
+                isToday = isToday,
+                completionPercent = avgCompletion
+            )
+        }
     }
 
     val categories = listOf("All", "Meals", "Walks", "Potty", "Mood")
 
+    // Filter events STRICTLY for the selected date
+    val dayEvents = remember(selectedDate, timelineEvents) {
+        timelineEvents.filter { it.date == selectedDate }
+    }
+
     val filteredEvents = if (selectedCategory == "All") {
-        timelineEvents
+        dayEvents
     } else {
-        timelineEvents.filter {
+        dayEvents.filter {
             when (selectedCategory) {
                 "Meals" -> it.category == "meal"
                 "Walks" -> it.category == "activity"
@@ -101,6 +134,18 @@ fun HomeScreen(
             }
         }
     }
+
+    // Dynamic calculation of rings for the selected day
+    val selectedDayMeals = dayEvents.count { it.category == "meal" }
+    val selectedDayMins = dayEvents.filter { it.category == "activity" }
+        .sumOf { event ->
+            event.tags.find { it.endsWith("m") }?.removeSuffix("m")?.toIntOrNull() ?: 0
+        }
+    val dayActivityProgress = if (targetMins > 0) (selectedDayMins.toFloat() / targetMins.toFloat()).coerceIn(0f, 1f) else 0f
+    val dayNutritionProgress = if (targetMeals > 0) (selectedDayMeals.toFloat() / targetMeals.toFloat()).coerceIn(0f, 1f) else 0f
+
+    val isViewingPastDay = selectedDate != todayDate.toString()
+    val contextualBanner = if (isViewingPastDay) "Logging for $selectedDate" else null
 
     LazyColumn(
         modifier = Modifier
@@ -118,9 +163,9 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Track meals, walks, and wellness milestones.",
+                    text = if (isViewingPastDay) "Viewing historical records for $selectedDate" else "Track meals, walks, and wellness milestones.",
                     style = PetioTheme.typography.caption,
-                    color = colors.textSecondary
+                    color = if (isViewingPastDay) colors.careBlue else colors.textSecondary
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
@@ -136,7 +181,7 @@ fun HomeScreen(
         }
 
         // 2. High-Priority Alert Banner (if applicable)
-        if (urgentAlertTitle != null) {
+        if (urgentAlertTitle != null && !isViewingPastDay) {
             item {
                 Spacer(modifier = Modifier.height(6.dp))
                 PetioNeedsAttentionCard(
@@ -149,7 +194,7 @@ fun HomeScreen(
             }
         }
 
-        // 3. Apple-style Fitness Rings Card
+        // 3. Apple-style Fitness Rings Card (calculated for selectedDate)
         item {
             Row(
                 modifier = Modifier
@@ -163,7 +208,7 @@ fun HomeScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Daily Wellness Rings",
+                        text = if (isViewingPastDay) "Wellness for $selectedDate" else "Daily Wellness Rings",
                         style = PetioTheme.typography.headline.copy(fontSize = 16.sp),
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Bold
@@ -172,13 +217,13 @@ fun HomeScreen(
                     RingLegendRow(
                         color = colors.activityGreen,
                         label = "Activity",
-                        value = "$totalActivityMins / ${targetMins}m"
+                        value = "$selectedDayMins / ${targetMins}m"
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     RingLegendRow(
                         color = colors.nutritionAmber,
                         label = "Nutrition",
-                        value = "$totalMealsLogged / $targetMeals meals"
+                        value = "$selectedDayMeals / $targetMeals meals"
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     RingLegendRow(
@@ -189,8 +234,8 @@ fun HomeScreen(
                 }
 
                 PetioFitnessRings(
-                    activityProgress = activityProgress,
-                    nutritionProgress = nutritionProgress,
+                    activityProgress = dayActivityProgress,
+                    nutritionProgress = dayNutritionProgress,
                     careProgress = careProgress
                 )
             }
@@ -243,7 +288,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (selectedDate == "2026-11-08") "Today's Activity" else "Activity for $selectedDate",
+                    text = if (selectedDate == todayDate.toString()) "Today's Activity" else "Activity for $selectedDate",
                     style = PetioTheme.typography.title.copy(fontSize = 17.sp),
                     color = colors.textPrimary,
                     fontWeight = FontWeight.Bold
@@ -272,7 +317,7 @@ fun HomeScreen(
                         Text(text = "🐾", fontSize = 32.sp)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "No activities logged yet",
+                            text = if (isViewingPastDay) "No activities logged on $selectedDate" else "No activities logged today",
                             style = PetioTheme.typography.headline.copy(fontSize = 15.sp),
                             color = colors.textPrimary
                         )
@@ -298,12 +343,13 @@ fun HomeScreen(
         }
     }
 
-    // Modal Bottom Sheets
+    // Modal Bottom Sheets (with contextual date banner)
     if (showMealSheet) {
         LogMealBottomSheet(
             onDismiss = { showMealSheet = false },
+            contextualDateBanner = contextualBanner,
             onSaveMeal = { food, portion, unit, appetite ->
-                onLogMeal(food, portion, unit, appetite)
+                onLogMeal(food, portion, unit, appetite, selectedDate)
                 showMealSheet = false
             }
         )
@@ -312,8 +358,9 @@ fun HomeScreen(
     if (showActivitySheet) {
         LogActivityBottomSheet(
             onDismiss = { showActivitySheet = false },
+            contextualDateBanner = contextualBanner,
             onSaveActivity = { type, mins, notes ->
-                onLogActivity(type, mins, notes)
+                onLogActivity(type, mins, notes, selectedDate)
                 showActivitySheet = false
             }
         )
@@ -322,8 +369,9 @@ fun HomeScreen(
     if (showBathroomSheet) {
         LogBathroomBottomSheet(
             onDismiss = { showBathroomSheet = false },
+            contextualDateBanner = contextualBanner,
             onSaveBathroom = { type, score, abnormal ->
-                onLogBathroom(type, score, abnormal)
+                onLogBathroom(type, score, abnormal, selectedDate)
                 showBathroomSheet = false
             }
         )
@@ -332,8 +380,9 @@ fun HomeScreen(
     if (showMoodSheet) {
         LogMoodBottomSheet(
             onDismiss = { showMoodSheet = false },
+            contextualDateBanner = contextualBanner,
             onSaveMood = { energy, mood ->
-                onLogMood(energy, mood)
+                onLogMood(energy, mood, selectedDate)
                 showMoodSheet = false
             }
         )
