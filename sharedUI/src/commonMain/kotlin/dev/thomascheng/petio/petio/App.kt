@@ -38,6 +38,7 @@ import dev.thomascheng.petio.petio.ui.screens.HomeScreen
 import dev.thomascheng.petio.petio.ui.screens.MedicalScreen
 import dev.thomascheng.petio.petio.ui.screens.OnboardingScreen
 import dev.thomascheng.petio.petio.ui.screens.ProfileScreen
+import dev.thomascheng.petio.petio.ui.screens.SplashScreen
 import dev.thomascheng.petio.petio.ui.screens.VetSummaryScreen
 import dev.thomascheng.petio.petio.ui.sheets.PetSwitcherBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
@@ -71,8 +72,8 @@ fun App(container: PetioAppContainer? = null) {
         }
 
         // Real SQLite Pets vs In-Memory Fallback
-        val observedPets: List<Pet> = if (container != null) {
-            val dbPets by container.petRepository.observePets(currentOwnerId).collectAsState(initial = emptyList())
+        val observedPets: List<Pet>? = if (container != null) {
+            val dbPets by container.petRepository.observePets(currentOwnerId).collectAsState(initial = null)
             dbPets
         } else {
             remember {
@@ -99,8 +100,22 @@ fun App(container: PetioAppContainer? = null) {
             }
         }
 
-        var selectedPetId by remember { mutableStateOf<String?>(null) }
+        if (authState is AuthState.Loading || observedPets == null) {
+            SplashScreen()
+            return@PetioTheme
+        }
+
+        var selectedPetId by remember {
+            mutableStateOf<String?>(container?.activePetManager?.lastActivePetId)
+        }
         val activePet = observedPets.find { it.id == selectedPetId } ?: observedPets.firstOrNull()
+
+        LaunchedEffect(activePet?.id) {
+            if (activePet != null && container != null) {
+                container.activePetManager.setActivePetId(activePet.id)
+                container.activePetManager.setActivePet(activePet)
+            }
+        }
 
         // Real Logs vs Fallback Logs
         val activePetId = activePet?.id ?: "none"
@@ -216,7 +231,10 @@ fun App(container: PetioAppContainer? = null) {
 
         // Show Onboarding if 0 pets exist
         if (observedPets.isEmpty() && currentScreen !is Screen.AddPet && currentScreen !is Screen.Auth) {
-            OnboardingScreen(onAddFirstPet = { currentScreen = Screen.AddPet })
+            OnboardingScreen(
+                onAddFirstPet = { currentScreen = Screen.AddPet },
+                onSignIn = { currentScreen = Screen.Auth }
+            )
             return@PetioTheme
         }
 
@@ -421,6 +439,8 @@ fun App(container: PetioAppContainer? = null) {
                 activePetId = activePet?.id,
                 onSelectPet = { selected ->
                     selectedPetId = selected.id
+                    container?.activePetManager?.setActivePetId(selected.id)
+                    container?.activePetManager?.setActivePet(selected)
                     showPetSwitcher = false
                 },
                 onEditPet = {

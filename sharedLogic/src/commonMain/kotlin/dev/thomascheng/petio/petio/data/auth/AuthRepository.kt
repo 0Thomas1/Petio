@@ -4,6 +4,7 @@ import dev.thomascheng.petio.petio.data.supabase.SupabaseConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,9 +39,59 @@ class AuthRepository(private val client: SupabaseClient? = null) {
         fun create(): AuthRepository = AuthRepository(SupabaseConfig.client)
     }
 
-    private val _authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
+    private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
     private var confirmationJob: Job? = null
+
+    init {
+        if (client == null) {
+            _authState.value = AuthState.Unauthenticated
+        }
+        CoroutineScope(Dispatchers.Default).launch {
+            if (client == null) {
+                _authState.value = AuthState.Unauthenticated
+            } else {
+                client.auth.sessionStatus.collect { status ->
+                    when (status) {
+                        is SessionStatus.Authenticated -> {
+                            val user = client.auth.currentUserOrNull()
+                            if (user != null) {
+                                val profile = runCatching {
+                                    client.postgrest["profiles"]
+                                        .select {
+                                            filter { eq("id", user.id) }
+                                        }
+                                        .decodeSingleOrNull<ProfileUpdate>()
+                                }.getOrNull()
+
+                                if (profile != null && !profile.is_active) {
+                                    _authState.value = AuthState.Deactivated(user.id, user.email ?: "")
+                                } else {
+                                    _authState.value = AuthState.Authenticated(user.id, user.email ?: "")
+                                }
+                            } else {
+                                _authState.value = AuthState.Unauthenticated
+                            }
+                        }
+                        is SessionStatus.NotAuthenticated -> {
+                            _authState.value = AuthState.Unauthenticated
+                        }
+                        is SessionStatus.RefreshFailure -> {
+                            val user = client.auth.currentUserOrNull()
+                            if (user != null) {
+                                _authState.value = AuthState.Authenticated(user.id, user.email ?: "")
+                            } else {
+                                _authState.value = AuthState.Unauthenticated
+                            }
+                        }
+                        is SessionStatus.Initializing -> {
+                            _authState.value = AuthState.Loading
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     suspend fun signUp(email: String, pass: String): Result<Unit> {
         val c = client ?: return Result.failure(IllegalStateException("SupabaseClient not configured"))

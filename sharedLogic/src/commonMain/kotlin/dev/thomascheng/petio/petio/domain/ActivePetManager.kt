@@ -9,7 +9,25 @@ class ActivePetManager {
     private val _activePet = MutableStateFlow<Pet?>(null)
     val activePet: StateFlow<Pet?> = _activePet.asStateFlow()
 
+    private val _lastActivePetId = MutableStateFlow<String?>(null)
+    val lastActivePetIdFlow: StateFlow<String?> = _lastActivePetId.asStateFlow()
+
+    var lastActivePetId: String?
+        get() = _lastActivePetId.value
+        set(value) {
+            _lastActivePetId.value = value
+        }
+
     fun setActivePet(pet: Pet?) {
         _activePet.value = pet
+        if (pet != null) {
+            _lastActivePetId.value = pet.id
+        }
     }
+
+    fun setActivePetId(petId: String?) {
+        _lastActivePetId.value = petId
+    }
+
+    fun restoreLastActivePetId(): String? = _lastActivePetId.value
 }

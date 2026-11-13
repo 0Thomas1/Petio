@@ -20,7 +20,25 @@ class AuthRepositoryTest {
         assertTrue(result.isSuccess)
         val state = authRepo.authState.value
         assertTrue(state is AuthState.Authenticated)
-        assertEquals("test@example.com", (state as AuthState.Authenticated).email)
+        assertEquals("test@example.com", state.email)
+    }
+
+    @Test
+    fun testSignOutResetsToUnauthenticated() = runTest {
+        val authRepo = AuthRepository(client = null)
+        authRepo.signInMock("test@example.com", "password123")
+        assertTrue(authRepo.authState.value is AuthState.Authenticated)
+
+        val result = authRepo.signOut()
+        assertTrue(result.isSuccess)
+        assertEquals(AuthState.Unauthenticated, authRepo.authState.value)
+    }
+
+    @Test
+    fun testCancelVerificationPollingResetsToUnauthenticated() = runTest {
+        val authRepo = AuthRepository(client = null)
+        authRepo.cancelVerificationPolling()
+        assertEquals(AuthState.Unauthenticated, authRepo.authState.value)
     }
 
     @Test

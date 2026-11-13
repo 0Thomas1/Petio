@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 @Composable
 fun OnboardingScreen(
     onAddFirstPet: () -> Unit,
+    onSignIn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = PetioTheme.colors
@@ -103,6 +105,20 @@ fun OnboardingScreen(
                 text = "Add Your Pet",
                 style = PetioTheme.typography.headline,
                 fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        TextButton(
+            onClick = onSignIn,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Already have an account? Sign In",
+                style = PetioTheme.typography.body,
+                color = colors.textSecondary,
+                fontWeight = FontWeight.Medium
             )
         }
     }
