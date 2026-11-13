@@ -33,6 +33,8 @@ class SyncEngineTest {
             avatar_url = null,
             target_weight = null,
             weight_unit = "kg",
+            activity_goal_mins = 45L,
+            daily_meals = 2L,
             is_active = 1L,
             sync_status = "SYNCED"
         )

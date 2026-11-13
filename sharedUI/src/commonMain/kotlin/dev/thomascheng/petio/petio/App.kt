@@ -198,14 +198,19 @@ fun App(container: PetioAppContainer? = null) {
             items.sortedByDescending { it.id }
         }
 
-        // Live calculation of progress rings
-        val activityProgress = if (dbActivities.isNotEmpty()) {
-            (dbActivities.sumOf { it.durationMinutes } / 45f).coerceIn(0f, 1f)
-        } else 0.67f
+        val totalActivityMins = dbActivities.sumOf { it.durationMinutes }
+        val totalMealsCount = dbMeals.size
+        val petGoalMins = (activePet?.activityGoalMins ?: 45).toFloat()
+        val petGoalMeals = (activePet?.dailyMeals ?: 2).toFloat()
 
-        val nutritionProgress = if (dbMeals.isNotEmpty()) {
-            (dbMeals.size / 2f).coerceIn(0f, 1f)
-        } else 0.50f
+        // Live calculation of progress rings
+        val activityProgress = if (petGoalMins > 0) {
+            (totalActivityMins.toFloat() / petGoalMins).coerceIn(0f, 1f)
+        } else 0f
+
+        val nutritionProgress = if (petGoalMeals > 0) {
+            (totalMealsCount.toFloat() / petGoalMeals).coerceIn(0f, 1f)
+        } else 0f
 
         val careProgress = if (dbVaccinations.isEmpty() && dbVetVisits.isEmpty()) 1.0f else 0.8f
 
@@ -244,6 +249,8 @@ fun App(container: PetioAppContainer? = null) {
                     is Screen.Home -> HomeScreen(
                         activePet = activePet,
                         timelineEvents = timelineEvents,
+                        totalActivityMins = totalActivityMins,
+                        totalMealsLogged = totalMealsCount,
                         activityProgress = activityProgress,
                         nutritionProgress = nutritionProgress,
                         careProgress = careProgress,
@@ -357,6 +364,8 @@ fun App(container: PetioAppContainer? = null) {
                                         breed = breed,
                                         targetWeight = targetWeight,
                                         weightUnit = weightUnit,
+                                        activityGoalMins = activityGoalMins,
+                                        dailyMeals = mealsPerDay,
                                         avatarUrl = avatarEmoji
                                     )
                                     selectedPetId = created.id

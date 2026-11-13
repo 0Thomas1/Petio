@@ -11,6 +11,8 @@ CREATE TABLE pets (
     avatar_url TEXT,
     target_weight REAL,
     weight_unit TEXT NOT NULL DEFAULT 'kg',
+    activity_goal_mins INTEGER NOT NULL DEFAULT 45,
+    daily_meals INTEGER NOT NULL DEFAULT 2,
     is_active INTEGER NOT NULL DEFAULT 1,
     sync_status TEXT NOT NULL DEFAULT 'SYNCED'
 );
@@ -125,8 +127,8 @@ CREATE TABLE pending_sync (
 
 -- Pet Queries
 insertPet:
-INSERT OR REPLACE INTO pets (id, owner_id, name, species, breed, birth_date, gender, is_neutered, microchip_id, avatar_url, target_weight, weight_unit, is_active, sync_status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO pets (id, owner_id, name, species, breed, birth_date, gender, is_neutered, microchip_id, avatar_url, target_weight, weight_unit, activity_goal_mins, daily_meals, is_active, sync_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectPetsByOwner:
 SELECT * FROM pets WHERE owner_id = ? AND is_active = 1;

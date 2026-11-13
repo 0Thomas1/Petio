@@ -38,6 +38,10 @@ data class Pet(
     val targetWeight: Double? = null,
     @SerialName("weight_unit")
     val weightUnit: String = "kg",
+    @SerialName("activity_goal_mins")
+    val activityGoalMins: Int = 45,
+    @SerialName("daily_meals")
+    val dailyMeals: Int = 2,
     @SerialName("is_active")
     val isActive: Boolean = true
 )

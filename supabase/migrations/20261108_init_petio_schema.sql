@@ -42,6 +42,8 @@ create table if not exists public.pets (
   avatar_url text,
   target_weight numeric(5,2),
   weight_unit text default 'kg' check (weight_unit in ('kg', 'lbs')),
+  activity_goal_mins integer default 45,
+  daily_meals integer default 2,
   is_active boolean not null default true,
   created_at timestamptz default now()
 );

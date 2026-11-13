@@ -49,6 +49,8 @@ import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 fun HomeScreen(
     activePet: Pet?,
     timelineEvents: List<TimelineEventItem> = emptyList(),
+    totalActivityMins: Int = 0,
+    totalMealsLogged: Int = 0,
     activityProgress: Float = 0.67f,
     nutritionProgress: Float = 0.50f,
     careProgress: Float = 1.0f,
@@ -62,6 +64,8 @@ fun HomeScreen(
     onLogMood: (energy: String, mood: String) -> Unit = { _, _ -> }
 ) {
     val colors = PetioTheme.colors
+    val targetMins = activePet?.activityGoalMins ?: 45
+    val targetMeals = activePet?.dailyMeals ?: 2
     var selectedDate by remember { mutableStateOf("2026-11-08") }
     var selectedCategory by remember { mutableStateOf("All") }
 
@@ -168,13 +172,13 @@ fun HomeScreen(
                     RingLegendRow(
                         color = colors.activityGreen,
                         label = "Activity",
-                        value = "${(activityProgress * 45).toInt()} / 45m"
+                        value = "$totalActivityMins / ${targetMins}m"
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     RingLegendRow(
                         color = colors.nutritionAmber,
                         label = "Nutrition",
-                        value = "${(nutritionProgress * 2).toInt()} / 2 meals"
+                        value = "$totalMealsLogged / $targetMeals meals"
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     RingLegendRow(

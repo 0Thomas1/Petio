@@ -38,7 +38,9 @@ class PetRepository(
         microchipId: String? = null,
         avatarUrl: String? = null,
         targetWeight: Double? = null,
-        weightUnit: String = "kg"
+        weightUnit: String = "kg",
+        activityGoalMins: Int = 45,
+        dailyMeals: Int = 2
     ): Pet = withContext(Dispatchers.Default) {
         val id = uuid4().toString()
         db.petioDatabaseQueries.insertPet(
@@ -54,6 +56,8 @@ class PetRepository(
             avatar_url = avatarUrl,
             target_weight = targetWeight,
             weight_unit = weightUnit,
+            activity_goal_mins = activityGoalMins.toLong(),
+            daily_meals = dailyMeals.toLong(),
             is_active = 1L,
             sync_status = "PENDING"
         )
@@ -79,6 +83,8 @@ class PetRepository(
             avatarUrl = avatarUrl,
             targetWeight = targetWeight,
             weightUnit = weightUnit,
+            activityGoalMins = activityGoalMins,
+            dailyMeals = dailyMeals,
             isActive = true
         )
 
@@ -98,6 +104,8 @@ class PetRepository(
                     avatar_url = avatarUrl,
                     target_weight = targetWeight,
                     weight_unit = weightUnit,
+                    activity_goal_mins = activityGoalMins.toLong(),
+                    daily_meals = dailyMeals.toLong(),
                     is_active = 1L,
                     sync_status = "SYNCED"
                 )
@@ -153,6 +161,8 @@ class PetRepository(
                         avatar_url = pet.avatarUrl,
                         target_weight = pet.targetWeight,
                         weight_unit = pet.weightUnit,
+                        activity_goal_mins = pet.activityGoalMins.toLong(),
+                        daily_meals = pet.dailyMeals.toLong(),
                         is_active = if (pet.isActive) 1L else 0L,
                         sync_status = "SYNCED"
                     )
@@ -187,6 +197,8 @@ class PetRepository(
             avatarUrl = avatar_url,
             targetWeight = target_weight,
             weightUnit = weight_unit,
+            activityGoalMins = activity_goal_mins.toInt(),
+            dailyMeals = daily_meals.toInt(),
             isActive = is_active == 1L
         )
     }
