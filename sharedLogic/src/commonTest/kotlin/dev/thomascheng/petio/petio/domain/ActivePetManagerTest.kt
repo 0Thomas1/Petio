@@ -47,4 +47,24 @@ class ActivePetManagerTest {
         assertEquals("pet-789", manager.lastActivePetId)
         assertEquals("pet-789", manager.restoreLastActivePetId())
     }
+
+    @Test
+    fun testLastActiveOwnerIdDefaultAndPersistence() {
+        val manager = ActivePetManager()
+        assertEquals("guest_owner", manager.lastActiveOwnerId)
+
+        manager.lastActiveOwnerId = "user-abc-123"
+        assertEquals("user-abc-123", manager.lastActiveOwnerId)
+
+        // Ignore null or blank overwrite to protect offline state
+        manager.updateActiveOwnerId(null)
+        assertEquals("user-abc-123", manager.lastActiveOwnerId)
+
+        manager.updateActiveOwnerId("")
+        assertEquals("user-abc-123", manager.lastActiveOwnerId)
+
+        // Explicit reset to guest
+        manager.resetActiveOwner()
+        assertEquals("guest_owner", manager.lastActiveOwnerId)
+    }
 }

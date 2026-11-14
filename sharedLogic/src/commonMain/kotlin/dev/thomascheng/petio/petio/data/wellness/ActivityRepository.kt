@@ -90,4 +90,30 @@ class ActivityRepository(
 
         log
     }
+
+    suspend fun pullActivitiesFromCloud(petId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        val c = client ?: return@withContext Result.failure(IllegalStateException("SupabaseClient not configured"))
+        runCatching {
+            val remote = c.postgrest["activity_logs"].select {
+                filter {
+                    eq("pet_id", petId)
+                }
+            }.decodeList<ActivityLog>()
+
+            remote.forEach { item ->
+                val local = db.petioDatabaseQueries.selectActivityLogById(item.id).executeAsOneOrNull()
+                if (local == null || local.sync_status != "PENDING") {
+                    db.petioDatabaseQueries.insertActivityLog(
+                        id = item.id,
+                        pet_id = item.petId,
+                        activity_type = item.activityType,
+                        duration_minutes = item.durationMinutes.toLong(),
+                        logged_at = item.loggedAt,
+                        notes = item.notes,
+                        sync_status = "SYNCED"
+                    )
+                }
+            }
+        }
+    }
 }

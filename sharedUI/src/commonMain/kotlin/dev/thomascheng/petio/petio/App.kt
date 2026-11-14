@@ -60,7 +60,13 @@ fun App(container: PetioAppContainer? = null) {
         var showPetSwitcher by remember { mutableStateOf(false) }
 
         // Current Owner ID (Guest Mode vs Authenticated User)
-        val currentOwnerId = (authState as? AuthState.Authenticated)?.userId ?: "guest_owner"
+        val authenticatedUserId = (authState as? AuthState.Authenticated)?.userId
+        if (authenticatedUserId != null && container != null) {
+            container.activePetManager.updateActiveOwnerId(authenticatedUserId)
+        }
+        val currentOwnerId = authenticatedUserId
+            ?: container?.activePetManager?.lastActiveOwnerId
+            ?: "guest_owner"
 
         // Automatically navigate to Home on successful authentication & trigger cloud pull / guest migration
         LaunchedEffect(authState) {
@@ -371,7 +377,7 @@ fun App(container: PetioAppContainer? = null) {
                     )
                     is Screen.Medical -> MedicalScreen(
                         activePet = activePet,
-                        weights = if (dbWeights.isNotEmpty()) dbWeights.map { it.weight } else listOf(28.5, 29.0, 29.2, 30.1, 29.8),
+                        weights = dbWeights.map { it.weight },
                         medications = emptyList(),
                         vaccinations = dbVaccinations,
                         vetVisits = dbVetVisits,
@@ -430,7 +436,10 @@ fun App(container: PetioAppContainer? = null) {
                             scope.launch { authRepo.deactivateAccount() }
                         },
                         onSignOut = {
-                            scope.launch { authRepo.signOut() }
+                            scope.launch {
+                                authRepo.signOut()
+                                container?.activePetManager?.resetActiveOwner()
+                            }
                             currentScreen = Screen.Auth
                         }
                     )

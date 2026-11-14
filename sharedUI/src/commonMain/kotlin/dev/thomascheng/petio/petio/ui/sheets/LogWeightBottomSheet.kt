@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thomascheng.petio.petio.ui.components.PetioDatePickerField
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -93,20 +94,11 @@ fun LogWeightBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Date Input
-            OutlinedTextField(
-                value = dateText,
-                onValueChange = { dateText = it },
-                label = { Text("Date (YYYY-MM-DD)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.surface,
-                    unfocusedContainerColor = colors.surface,
-                    focusedBorderColor = colors.nutritionAmber,
-                    unfocusedBorderColor = colors.cardBorder
-                )
+            // Built-in Calendar Date Picker (defaults to today)
+            PetioDatePickerField(
+                selectedDate = dateText,
+                onDateSelected = { dateText = it },
+                label = "Date (Tap to pick date)"
             )
 
             Spacer(modifier = Modifier.height(14.dp))

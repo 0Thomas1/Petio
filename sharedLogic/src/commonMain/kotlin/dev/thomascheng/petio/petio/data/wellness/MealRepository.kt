@@ -100,4 +100,32 @@ class MealRepository(
 
         log
     }
+
+    suspend fun pullMealsFromCloud(petId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        val c = client ?: return@withContext Result.failure(IllegalStateException("SupabaseClient not configured"))
+        runCatching {
+            val remote = c.postgrest["meal_logs"].select {
+                filter {
+                    eq("pet_id", petId)
+                }
+            }.decodeList<MealLog>()
+
+            remote.forEach { item ->
+                val local = db.petioDatabaseQueries.selectMealLogById(item.id).executeAsOneOrNull()
+                if (local == null || local.sync_status != "PENDING") {
+                    db.petioDatabaseQueries.insertMealLog(
+                        id = item.id,
+                        pet_id = item.petId,
+                        food_type = item.foodType,
+                        portion_value = item.portionValue,
+                        portion_unit = item.portionUnit,
+                        appetite = item.appetite,
+                        logged_at = item.loggedAt,
+                        notes = item.notes,
+                        sync_status = "SYNCED"
+                    )
+                }
+            }
+        }
+    }
 }

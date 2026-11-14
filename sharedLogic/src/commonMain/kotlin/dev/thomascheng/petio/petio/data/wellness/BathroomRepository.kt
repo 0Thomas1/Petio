@@ -95,4 +95,31 @@ class BathroomRepository(
 
         log
     }
+
+    suspend fun pullBathroomLogsFromCloud(petId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        val c = client ?: return@withContext Result.failure(IllegalStateException("SupabaseClient not configured"))
+        runCatching {
+            val remote = c.postgrest["bathroom_logs"].select {
+                filter {
+                    eq("pet_id", petId)
+                }
+            }.decodeList<BathroomLog>()
+
+            remote.forEach { item ->
+                val local = db.petioDatabaseQueries.selectBathroomLogById(item.id).executeAsOneOrNull()
+                if (local == null || local.sync_status != "PENDING") {
+                    db.petioDatabaseQueries.insertBathroomLog(
+                        id = item.id,
+                        pet_id = item.petId,
+                        elimination_type = item.eliminationType,
+                        stool_score = item.stoolScore,
+                        has_abnormality = if (item.hasAbnormality) 1L else 0L,
+                        logged_at = item.loggedAt,
+                        notes = item.notes,
+                        sync_status = "SYNCED"
+                    )
+                }
+            }
+        }
+    }
 }

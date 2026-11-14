@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thomascheng.petio.petio.ui.components.PetioDatePickerField
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,19 +134,11 @@ fun LogVetVisitBottomSheet(
                     )
                 )
 
-                OutlinedTextField(
-                    value = visitDate,
-                    onValueChange = { visitDate = it },
-                    label = { Text("Date (YYYY-MM-DD)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surface,
-                        unfocusedContainerColor = colors.surface,
-                        focusedBorderColor = colors.careBlue,
-                        unfocusedBorderColor = colors.cardBorder
-                    )
+                PetioDatePickerField(
+                    selectedDate = visitDate,
+                    onDateSelected = { visitDate = it },
+                    label = "Date",
+                    modifier = Modifier.weight(1f)
                 )
             }
 

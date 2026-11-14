@@ -46,4 +46,12 @@ class WeightRepositoryTest {
         assertEquals(10.0, list[0].weight)
         assertEquals(10.5, list[1].weight)
     }
+
+    @Test
+    fun testEmptyWeightsForNewPet() = runTest {
+        val db = createInMemoryDatabase()
+        val repo = WeightRepository(db, client = null)
+        val list = repo.observeWeightLogs("pet-new").first()
+        assertEquals(0, list.size)
+    }
 }

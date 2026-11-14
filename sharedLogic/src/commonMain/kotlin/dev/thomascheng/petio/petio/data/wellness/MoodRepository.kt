@@ -90,4 +90,30 @@ class MoodRepository(
 
         log
     }
+
+    suspend fun pullMoodLogsFromCloud(petId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        val c = client ?: return@withContext Result.failure(IllegalStateException("SupabaseClient not configured"))
+        runCatching {
+            val remote = c.postgrest["mood_logs"].select {
+                filter {
+                    eq("pet_id", petId)
+                }
+            }.decodeList<MoodLog>()
+
+            remote.forEach { item ->
+                val local = db.petioDatabaseQueries.selectMoodLogById(item.id).executeAsOneOrNull()
+                if (local == null || local.sync_status != "PENDING") {
+                    db.petioDatabaseQueries.insertMoodLog(
+                        id = item.id,
+                        pet_id = item.petId,
+                        energy_level = item.energyLevel,
+                        mood = item.mood,
+                        logged_at = item.loggedAt,
+                        notes = item.notes,
+                        sync_status = "SYNCED"
+                    )
+                }
+            }
+        }
+    }
 }

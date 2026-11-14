@@ -85,4 +85,29 @@ class WeightRepository(
 
         log
     }
+
+    suspend fun pullWeightsFromCloud(petId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        val c = client ?: return@withContext Result.failure(IllegalStateException("SupabaseClient not configured"))
+        runCatching {
+            val remote = c.postgrest["weight_logs"].select {
+                filter {
+                    eq("pet_id", petId)
+                }
+            }.decodeList<WeightLog>()
+
+            remote.forEach { item ->
+                val local = db.petioDatabaseQueries.selectWeightLogById(item.id).executeAsOneOrNull()
+                if (local == null || local.sync_status != "PENDING") {
+                    db.petioDatabaseQueries.insertWeightLog(
+                        id = item.id,
+                        pet_id = item.petId,
+                        weight = item.weight,
+                        logged_at = item.loggedAt,
+                        notes = item.notes,
+                        sync_status = "SYNCED"
+                    )
+                }
+            }
+        }
+    }
 }
