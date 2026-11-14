@@ -35,4 +35,13 @@ class PetioAppContainer(
     val vetVisitRepository: VetVisitRepository = VetVisitRepository(db, client)
     val activePetManager: ActivePetManager = ActivePetManager()
     val syncEngine: SyncEngine = SyncEngine(db, client, networkMonitor)
+
+    suspend fun refreshPetData(petId: String) {
+        syncEngine.flushPendingSync()
+        activityRepository.pullActivitiesFromCloud(petId)
+        mealRepository.pullMealsFromCloud(petId)
+        bathroomRepository.pullBathroomLogsFromCloud(petId)
+        moodRepository.pullMoodLogsFromCloud(petId)
+        weightRepository.pullWeightsFromCloud(petId)
+    }
 }

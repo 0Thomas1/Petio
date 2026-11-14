@@ -58,6 +58,7 @@ fun App(container: PetioAppContainer? = null) {
 
         var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
         var showPetSwitcher by remember { mutableStateOf(false) }
+        var isRefreshingHome by remember { mutableStateOf(false) }
 
         // Current Owner ID (Guest Mode vs Authenticated User)
         val authenticatedUserId = (authState as? AuthState.Authenticated)?.userId
@@ -295,6 +296,16 @@ fun App(container: PetioAppContainer? = null) {
                         activityProgress = activityProgress,
                         nutritionProgress = nutritionProgress,
                         careProgress = careProgress,
+                        isRefreshing = isRefreshingHome,
+                        onRefresh = {
+                            activePet?.let { pet ->
+                                scope.launch {
+                                    isRefreshingHome = true
+                                    container?.refreshPetData(pet.id)
+                                    isRefreshingHome = false
+                                }
+                            }
+                        },
                         onDeleteTimelineEvent = { eventId ->
                             // Local delete if needed
                         },

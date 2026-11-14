@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +52,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     activePet: Pet?,
@@ -61,6 +64,8 @@ fun HomeScreen(
     careProgress: Float = 1.0f,
     urgentAlertTitle: String? = "Heartworm Chewable Due",
     urgentAlertSubtitle: String? = "Scheduled today at 10:00 AM",
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     onUrgentAction: () -> Unit = {},
     onDeleteTimelineEvent: (String) -> Unit = {},
     onLogMeal: (foodType: String, portion: Double, unit: String, appetite: String, date: String) -> Unit = { _, _, _, _, _ -> },
@@ -147,12 +152,17 @@ fun HomeScreen(
     val isViewingPastDay = selectedDate != todayDate.toString()
     val contextualBanner = if (isViewingPastDay) "Logging for $selectedDate" else null
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .padding(horizontal = 16.dp)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .padding(horizontal = 16.dp)
+        ) {
         // Warm Greeting Banner
         item {
             Column(modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) {
@@ -342,6 +352,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(32.dp))
         }
     }
+}
 
     // Modal Bottom Sheets (with contextual date banner)
     if (showMealSheet) {
