@@ -81,8 +81,8 @@ class SyncEngineTest {
     @Test
     fun testSyncEngineFlushesPendingItemsInFifoOrder() = runTest {
         val db = createInMemoryDatabase()
-        db.petioDatabaseQueries.insertPendingSync("p-1", "meal_logs", "uuid-1", "INSERT", 100L)
-        db.petioDatabaseQueries.insertPendingSync("p-2", "meal_logs", "uuid-2", "INSERT", 200L)
+        db.petioDatabaseQueries.insertPendingSync("p-1", "meal_logs", "uuid-1", "INSERT", 100L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("p-2", "meal_logs", "uuid-2", "INSERT", 200L, "owner-1")
         val syncEngine = SyncEngine(db, client = null)
         syncEngine.flushPendingSync()
         assertTrue(db.petioDatabaseQueries.selectPendingSync().executeAsList().isEmpty())
@@ -139,31 +139,40 @@ class SyncEngineTest {
             diagnosis = "Healthy", notes = "All clear", cost = 120.0,
             invoice_path = null, document_path = null, sync_status = "PENDING"
         )
+        // 9. Medication
+        db.petioDatabaseQueries.insertMedication(
+            id = "med-1", pet_id = "pet-1", name = "Heartgard",
+            dosage = "1 chewable", frequency = "Monthly", reminder_times = "09:00",
+            start_date = "2026-11-01", end_date = null, instructions = null,
+            is_active = 1L, sync_status = "PENDING"
+        )
 
         // Queue in FIFO order with ascending timestamps
-        db.petioDatabaseQueries.insertPendingSync("ps-1", "pets", "pet-1", "INSERT", 100L)
-        db.petioDatabaseQueries.insertPendingSync("ps-2", "meal_logs", "meal-1", "INSERT", 200L)
-        db.petioDatabaseQueries.insertPendingSync("ps-3", "activity_logs", "act-1", "INSERT", 300L)
-        db.petioDatabaseQueries.insertPendingSync("ps-4", "bathroom_logs", "bath-1", "INSERT", 400L)
-        db.petioDatabaseQueries.insertPendingSync("ps-5", "mood_logs", "mood-1", "INSERT", 500L)
-        db.petioDatabaseQueries.insertPendingSync("ps-6", "weight_logs", "weight-1", "INSERT", 600L)
-        db.petioDatabaseQueries.insertPendingSync("ps-7", "vaccinations", "vac-1", "INSERT", 700L)
-        db.petioDatabaseQueries.insertPendingSync("ps-8", "vet_visits", "visit-1", "INSERT", 800L)
+        db.petioDatabaseQueries.insertPendingSync("ps-1", "pets", "pet-1", "INSERT", 100L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-2", "meal_logs", "meal-1", "INSERT", 200L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-3", "activity_logs", "act-1", "INSERT", 300L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-4", "bathroom_logs", "bath-1", "INSERT", 400L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-5", "mood_logs", "mood-1", "INSERT", 500L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-6", "weight_logs", "weight-1", "INSERT", 600L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-7", "vaccinations", "vac-1", "INSERT", 700L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-8", "vet_visits", "visit-1", "INSERT", 800L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("ps-9", "medications", "med-1", "INSERT", 900L, "owner-1")
 
         val syncEngine = SyncEngine(db, client = null)
         val result = syncEngine.flushPendingSync()
 
         assertTrue(result.isSuccess)
-        assertEquals(8, result.getOrNull())
+        assertEquals(9, result.getOrNull())
         assertTrue(db.petioDatabaseQueries.selectPendingSync().executeAsList().isEmpty())
         assertEquals("SYNCED", db.petioDatabaseQueries.selectPetById("pet-1").executeAsOne().sync_status)
+        assertEquals("SYNCED", db.petioDatabaseQueries.selectMedicationById("med-1").executeAsOne().sync_status)
     }
 
     @Test
     fun testGuestModePreservesQueueWithoutRemoteCalls() = runTest {
         val db = createInMemoryDatabase()
-        db.petioDatabaseQueries.insertPendingSync("p-1", "pets", "pet-1", "INSERT", 100L)
-        db.petioDatabaseQueries.insertPendingSync("p-2", "meal_logs", "meal-1", "INSERT", 200L)
+        db.petioDatabaseQueries.insertPendingSync("p-1", "pets", "pet-1", "INSERT", 100L, "guest_owner")
+        db.petioDatabaseQueries.insertPendingSync("p-2", "meal_logs", "meal-1", "INSERT", 200L, "guest_owner")
 
         val dummyClient = createSupabaseClient("https://dummy.supabase.co", "dummy-anon-key") {
             install(Postgrest)
@@ -191,7 +200,7 @@ class SyncEngineTest {
             activity_goal_mins = 30L, daily_meals = 2L, is_active = 1L, sync_status = "SYNCED"
         )
         // Pending sync entry for already-synced pet
-        db.petioDatabaseQueries.insertPendingSync("p-synced", "pets", "pet-synced", "INSERT", 100L)
+        db.petioDatabaseQueries.insertPendingSync("p-synced", "pets", "pet-synced", "INSERT", 100L, "owner-1")
 
         val syncEngine = SyncEngine(db, client = null)
         val result = syncEngine.flushPendingSync()
@@ -216,8 +225,8 @@ class SyncEngineTest {
             microchip_id = null, avatar_url = null, target_weight = null, weight_unit = "kg",
             activity_goal_mins = 45L, daily_meals = 2L, is_active = 1L, sync_status = "PENDING"
         )
-        db.petioDatabaseQueries.insertPendingSync("p-1", "pets", "pet-1", "INSERT", 100L)
-        db.petioDatabaseQueries.insertPendingSync("p-2", "pets", "pet-2", "INSERT", 200L)
+        db.petioDatabaseQueries.insertPendingSync("p-1", "pets", "pet-1", "INSERT", 100L, "owner-1")
+        db.petioDatabaseQueries.insertPendingSync("p-2", "pets", "pet-2", "INSERT", 200L, "owner-1")
 
         val syncEngine = SyncEngine(db, client = null)
         syncEngine.remoteUpsertOverride = { _, _ ->
@@ -236,7 +245,7 @@ class SyncEngineTest {
     fun testOrphanedEntityIsPurgedFromQueue() = runTest {
         val db = createInMemoryDatabase()
         // Entity "orphan-1" does not exist in any table
-        db.petioDatabaseQueries.insertPendingSync("p-orphan", "pets", "orphan-1", "INSERT", 100L)
+        db.petioDatabaseQueries.insertPendingSync("p-orphan", "pets", "orphan-1", "INSERT", 100L, "owner-1")
 
         val syncEngine = SyncEngine(db, client = null)
         val result = syncEngine.flushPendingSync()

@@ -2,6 +2,7 @@ package dev.thomascheng.petio.petio.di
 
 import app.cash.sqldelight.db.SqlDriver
 import dev.thomascheng.petio.petio.data.auth.AuthRepository
+import dev.thomascheng.petio.petio.data.medical.MedicationRepository
 import dev.thomascheng.petio.petio.data.medical.VaccinationRepository
 import dev.thomascheng.petio.petio.data.medical.VetVisitRepository
 import dev.thomascheng.petio.petio.data.medical.WeightRepository
@@ -15,17 +16,19 @@ import dev.thomascheng.petio.petio.data.wellness.MoodRepository
 import dev.thomascheng.petio.petio.db.PetioDatabase
 import dev.thomascheng.petio.petio.domain.ActivePetManager
 import dev.thomascheng.petio.petio.network.NetworkMonitor
+import dev.thomascheng.petio.petio.notifications.ReminderScheduler
 import io.github.jan.supabase.SupabaseClient
 
 class PetioAppContainer(
     val driver: SqlDriver,
     val client: SupabaseClient? = SupabaseConfig.client,
-    val networkMonitor: NetworkMonitor? = null
+    val networkMonitor: NetworkMonitor? = null,
+    val reminderScheduler: ReminderScheduler? = null
 ) {
     val db: PetioDatabase = PetioDatabase(driver)
 
     val authRepository: AuthRepository = AuthRepository(client)
-    val petRepository: PetRepository = PetRepository(db, client)
+    val petRepository: PetRepository = PetRepository(db, client, networkMonitor)
     val mealRepository: MealRepository = MealRepository(db, client)
     val activityRepository: ActivityRepository = ActivityRepository(db, client)
     val bathroomRepository: BathroomRepository = BathroomRepository(db, client)
@@ -33,7 +36,8 @@ class PetioAppContainer(
     val weightRepository: WeightRepository = WeightRepository(db, client)
     val vaccinationRepository: VaccinationRepository = VaccinationRepository(db, client)
     val vetVisitRepository: VetVisitRepository = VetVisitRepository(db, client)
-    val activePetManager: ActivePetManager = ActivePetManager()
+    val medicationRepository: MedicationRepository = MedicationRepository(db, client)
+    val activePetManager: ActivePetManager = ActivePetManager(db)
     val syncEngine: SyncEngine = SyncEngine(db, client, networkMonitor)
 
     suspend fun refreshPetData(petId: String) {
@@ -43,5 +47,8 @@ class PetioAppContainer(
         bathroomRepository.pullBathroomLogsFromCloud(petId)
         moodRepository.pullMoodLogsFromCloud(petId)
         weightRepository.pullWeightsFromCloud(petId)
+        medicationRepository.pullMedicationsFromCloud(petId)
+        vaccinationRepository.pullVaccinationsFromCloud(petId)
+        vetVisitRepository.pullVetVisitsFromCloud(petId)
     }
 }

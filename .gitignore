@@ -19,6 +19,7 @@ captures
 node_modules/
 .superpowers/
 .codegraph/
+.verify-artifacts/
 !docs/
 !docs/**
 

@@ -1,0 +1,977 @@
+#!/usr/bin/env python3
+"""Verification driver CLI for the Petio Android (KMP + Compose) app.
+
+Subcommands:
+  launch        Build debug APK, boot an isolated disposable AVD, install & launch Petio.
+  doctor        Read-only health check: emulator, APK build, app process, Supabase ping, lint status.
+  lint          Run Android Lint (:androidApp:lintDebug across all modules) and save proof report.
+  supabase-ping Ping Supabase Auth health and PostgREST RLS endpoints (redacts secrets).
+  ui            Drive and inspect the running Android UI (dump, tap, type, wait, scroll, back, screenshot).
+  db            Read-only SQLite query against the running app's databases/petio.db via run-as.
+  logcat        Capture filtered app logcat into an evidence file.
+  cleanup       Stop only the emulator started by this run and delete scratch state (keeps evidence).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+APP_ID = "dev.thomascheng.petio.petio"
+ACTIVITY = f"{APP_ID}/.MainActivity"
+PREFERRED_SYS_IMAGES = [
+    "system-images/android-35/google_apis_playstore/arm64-v8a",
+    "system-images/android-35/google_apis_playstore_ps16k/arm64-v8a",
+]
+
+
+def repo_root() -> Path:
+    if os.environ.get("PETIO_REPO_ROOT"):
+        return Path(os.environ["PETIO_REPO_ROOT"]).resolve()
+    # .agents/skills/verify/scripts/petio-verify -> repo root is 4 levels up
+    return Path(__file__).resolve().parents[4]
+
+
+def read_local_properties(root: Path) -> Dict[str, str]:
+    props: Dict[str, str] = {}
+    lp = root / "local.properties"
+    if not lp.exists():
+        return props
+    for raw in lp.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        props[k.strip()] = v.strip()
+    return props
+
+
+def find_sdk_dir(root: Path) -> Path:
+    props = read_local_properties(root)
+    candidates = [
+        props.get("sdk.dir"),
+        os.environ.get("ANDROID_HOME"),
+        os.environ.get("ANDROID_SDK_ROOT"),
+        str(Path.home() / "Library/Android/sdk"),
+    ]
+    for c in candidates:
+        if c and Path(c).is_dir():
+            return Path(c)
+    raise SystemExit("ERROR: Android SDK not found in local.properties (sdk.dir), ANDROID_HOME, or ~/Library/Android/sdk")
+
+
+def adb_bin(sdk: Path) -> str:
+    p = sdk / "platform-tools" / "adb"
+    if not p.exists():
+        raise SystemExit(f"ERROR: adb not found at {p}")
+    return str(p)
+
+
+def emulator_bin(sdk: Path) -> str:
+    p = sdk / "emulator" / "emulator"
+    if not p.exists():
+        raise SystemExit(f"ERROR: emulator binary not found at {p}")
+    return str(p)
+
+
+def load_env_file(env_path: Optional[str]) -> Dict[str, str]:
+    data: Dict[str, str] = {}
+    if env_path:
+        p = Path(env_path)
+        if not p.exists():
+            raise SystemExit(f"ERROR: env file not found: {p}")
+        for line in p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export "):]
+            if "=" in line:
+                k, v = line.split("=", 1)
+                v = shlex.split(v)[0] if v else ""
+                data[k.strip()] = v
+    for k, v in os.environ.items():
+        if k.startswith("PETIO_") and k not in data:
+            data[k] = v
+    return data
+
+
+def require_env(env: Dict[str, str], key: str) -> str:
+    val = env.get(key) or os.environ.get(key)
+    if not val:
+        raise SystemExit(f"ERROR: missing {key}. Pass --env <run-dir>/env.sh or source env.sh first.")
+    return val
+
+
+def run_cmd(
+    cmd: List[str],
+    cwd: Optional[Path] = None,
+    env: Optional[Dict[str, str]] = None,
+    check: bool = True,
+    timeout: Optional[int] = None,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd,
+        cwd=str(cwd) if cwd else None,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=check,
+        timeout=timeout,
+    )
+
+
+def adb_cmd(
+    sdk: Path,
+    serial: str,
+    args: List[str],
+    check: bool = True,
+    timeout: int = 30,
+) -> subprocess.CompletedProcess[str]:
+    return run_cmd([adb_bin(sdk), "-s", serial, *args], check=check, timeout=timeout)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def find_free_emulator_port(sdk: Path) -> int:
+    # Avoid default 5554 so we never collide with a user's manual emulator
+    res = run_cmd([adb_bin(sdk), "devices"], check=False)
+    busy_ports = set()
+    for line in res.stdout.splitlines():
+        m = re.match(r"emulator-(\d+)\s+", line.strip())
+        if m:
+            busy_ports.add(int(m.group(1)))
+
+    for port in range(5570, 5600, 2):
+        if port in busy_ports:
+            continue
+        ok = True
+        for p in (port, port + 1):
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                if s.connect_ex(("127.0.0.1", p)) == 0:
+                    ok = False
+                    break
+        if ok:
+            return port
+    raise SystemExit("ERROR: no free emulator console port found in 5570..5598")
+
+
+def pick_system_image(sdk: Path) -> str:
+    for rel in PREFERRED_SYS_IMAGES:
+        if (sdk / rel / "system.img").exists():
+            return rel
+    # Fallback: scan sdk/system-images for any arm64-v8a image
+    sys_root = sdk / "system-images"
+    if sys_root.exists():
+        for img in sorted(sys_root.rglob("system.img")):
+            rel = img.parent.relative_to(sdk)
+            return str(rel)
+    raise SystemExit(f"ERROR: no Android system image found under {sdk / 'system-images'}")
+
+
+def create_disposable_avd(avd_home: Path, avd_name: str, sdk: Path) -> str:
+    sys_rel = pick_system_image(sdk)
+    avd_dir = avd_home / f"{avd_name}.avd"
+    avd_home.mkdir(parents=True, exist_ok=True)
+    avd_dir.mkdir(parents=True, exist_ok=True)
+
+    ini_path = avd_home / f"{avd_name}.ini"
+    ini_path.write_text(
+        f"avd.ini.encoding=UTF-8\npath={avd_dir}\npath.rel=avd/{avd_name}.avd\ntarget=android-35\n",
+        encoding="utf-8",
+    )
+
+    gpu_mode = "host" if sys.platform == "darwin" else "swiftshader_indirect"
+    config_path = avd_dir / "config.ini"
+    config_path.write_text(
+        "\n".join(
+            [
+                "AvdId=" + avd_name,
+                "PlayStore.enabled=false",
+                "abi.type=arm64-v8a",
+                "avd.ini.displayname=" + avd_name,
+                "avd.ini.encoding=UTF-8",
+                "disk.dataPartition.size=2048M",
+                "fastboot.forceColdBoot=yes",
+                "hw.accelerometer=yes",
+                "hw.arc=false",
+                "hw.audioInput=no",
+                "hw.battery=yes",
+                "hw.camera.back=none",
+                "hw.camera.front=none",
+                "hw.cpu.arch=arm64",
+                "hw.cpu.ncore=4",
+                "hw.dPad=no",
+                "hw.device.name=pixel_6",
+                "hw.gps=yes",
+                "hw.gpu.enabled=yes",
+                f"hw.gpu.mode={gpu_mode}",
+                "hw.initialOrientation=Portrait",
+                "hw.keyboard=yes",
+                "hw.lcd.density=420",
+                "hw.lcd.height=2400",
+                "hw.lcd.width=1080",
+                "hw.mainKeys=no",
+                "hw.ramSize=3072",
+                "hw.sdCard=no",
+                "hw.sensors.orientation=yes",
+                "hw.sensors.proximity=yes",
+                "hw.trackBall=no",
+                f"image.sysdir.1={sys_rel}/",
+                "runtime.network.latency=none",
+                "runtime.network.speed=full",
+                "showDeviceFrame=no",
+                "tag.display=Google Play",
+                "tag.id=google_apis_playstore",
+                "vm.heapSize=256",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return sys_rel
+
+
+def dump_ui_xml(sdk: Path, serial: str, auto_dismiss_anr: bool = True) -> str:
+    remote = "/sdcard/petio_ui_dump.xml"
+    for attempt in range(4):
+        adb_cmd(sdk, serial, ["shell", "rm", "-f", remote], check=False)
+        res = adb_cmd(sdk, serial, ["shell", "uiautomator", "dump", remote], check=False)
+        cat = adb_cmd(sdk, serial, ["shell", "cat", remote], check=False)
+        xml_text = cat.stdout.strip()
+        if "<hierarchy" in xml_text and "</hierarchy>" in xml_text:
+            start = xml_text.index("<hierarchy")
+            end = xml_text.rindex("</hierarchy>") + len("</hierarchy>")
+            cleaned = xml_text[start:end]
+            if auto_dismiss_anr and "isn't responding" in cleaned:
+                nodes = parse_nodes(cleaned)
+                close_btns = find_matching_nodes(nodes, text="Close app", contains=False)
+                if close_btns:
+                    x1, y1, x2, y2 = parse_bounds(close_btns[0].get("bounds", ""))
+                    adb_cmd(sdk, serial, ["shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)], check=False)
+                    time.sleep(0.8)
+                    continue
+            return cleaned
+        time.sleep(0.8)
+    raise SystemExit(f"ERROR: failed to capture UI hierarchy via uiautomator dump: {res.stdout} {res.stderr}")
+
+
+def parse_nodes(xml_text: str) -> List[Dict[str, str]]:
+    root = ET.fromstring(xml_text)
+    nodes: List[Dict[str, str]] = []
+    for elem in root.iter("node"):
+        nodes.append(dict(elem.attrib))
+    return nodes
+
+
+def parse_bounds(bounds: str) -> Tuple[int, int, int, int]:
+    m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds or "")
+    if not m:
+        raise ValueError(f"Invalid bounds: {bounds}")
+    return int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
+
+
+def find_matching_nodes(
+    nodes: List[Dict[str, str]],
+    text: Optional[str] = None,
+    desc: Optional[str] = None,
+    cls: Optional[str] = None,
+    contains: bool = False,
+) -> List[Dict[str, str]]:
+    matches = []
+    for n in nodes:
+        t = n.get("text", "")
+        d = n.get("content-desc", "")
+        c = n.get("class", "")
+        if text is not None:
+            if contains:
+                if text.lower() in t.lower():
+                    matches.append(n)
+            elif t == text:
+                matches.append(n)
+        elif desc is not None:
+            if contains:
+                if desc.lower() in d.lower():
+                    matches.append(n)
+            elif d == desc:
+                matches.append(n)
+        elif cls is not None:
+            if cls.lower() in c.lower():
+                matches.append(n)
+    return matches
+
+
+def wait_for_text(sdk: Path, serial: str, text: str, contains: bool = True, timeout: int = 30) -> str:
+    deadline = time.time() + timeout
+    last_xml = ""
+    while time.time() < deadline:
+        try:
+            last_xml = dump_ui_xml(sdk, serial)
+            nodes = parse_nodes(last_xml)
+            if find_matching_nodes(nodes, text=text, contains=contains):
+                return last_xml
+        except SystemExit:
+            pass
+        time.sleep(1.0)
+    raise SystemExit(f"ERROR: timed out after {timeout}s waiting for UI text {text!r}")
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def cmd_supabase_ping(args: argparse.Namespace) -> int:
+    root = repo_root()
+    env = load_env_file(args.env)
+    props = read_local_properties(root)
+
+    supa_url = (os.environ.get("SUPABASE_URL") or props.get("supabase.url") or "").strip().rstrip("/")
+    supa_key = (os.environ.get("SUPABASE_KEY") or props.get("supabase.key") or "").strip()
+
+    if not supa_url or not supa_key:
+        print("FAIL: supabase.url or supabase.key missing from local.properties and environment", file=sys.stderr)
+        return 1
+
+    redacted_key = supa_key[:14] + "...<redacted>" if len(supa_key) > 14 else "<redacted>"
+    timestamp = datetime.now(timezone.utc).isoformat()
+    lines = [
+        f"timestamp: {timestamp}",
+        f"supabase_url: {supa_url}",
+        f"api_key: {redacted_key}",
+    ]
+    all_ok = True
+
+    checks = [
+        (
+            "auth_health",
+            f"{supa_url}/auth/v1/health",
+            {"apikey": supa_key},
+            lambda code, body: code == 200 and "GoTrue" in body,
+        ),
+        (
+            "postgrest_rls_probe",
+            f"{supa_url}/rest/v1/pets?select=id&limit=1",
+            {"apikey": supa_key, "Authorization": f"Bearer {supa_key}"},
+            lambda code, body: code == 200 and body.strip() == "[]",
+        ),
+    ]
+
+    for name, url, headers, validator in checks:
+        curl_cmd = [
+            "curl",
+            "-sS",
+            "--max-time",
+            "15",
+            "--retry",
+            "2",
+            "--retry-delay",
+            "1",
+            "-w",
+            "\n%{http_code}",
+        ]
+        for hk, hv in headers.items():
+            curl_cmd.extend(["-H", f"{hk}: {hv}"])
+        curl_cmd.append(url)
+        t0 = time.monotonic()
+        proc = subprocess.run(curl_cmd, text=True, capture_output=True)
+        ms = int((time.monotonic() - t0) * 1000)
+        if proc.returncode == 0 and "\n" in proc.stdout:
+            body_part, code_str = proc.stdout.rsplit("\n", 1)
+            body = body_part.strip()
+            code = int(code_str.strip()) if code_str.strip().isdigit() else 0
+        else:
+            code = 0
+            body = f"ERROR: {(proc.stderr or proc.stdout).strip()}"
+        ok = validator(code, body)
+        if not ok:
+            all_ok = False
+        status = "PASS" if ok else "FAIL"
+        lines.append(f"{name}: {status} http={code} latency_ms={ms} body={body[:160]}")
+
+    report = "\n".join(lines) + "\n"
+    print(report, end="")
+
+    out_path: Optional[Path] = None
+    if args.out:
+        out_path = Path(args.out)
+    elif env.get("PETIO_EVIDENCE_DIR"):
+        out_path = Path(env["PETIO_EVIDENCE_DIR"]) / "supabase-ping.txt"
+    if out_path:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(report, encoding="utf-8")
+        print(f"saved_evidence: {out_path}")
+
+    return 0 if all_ok else 1
+
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    root = repo_root()
+    env = load_env_file(args.env)
+    cmd = ["./gradlew", ":androidApp:lintDebug", "--no-daemon", "--console=plain"]
+    proc = subprocess.run(cmd, cwd=str(root), text=True, capture_output=True)
+
+    lint_txt = root / "androidApp/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt"
+    lint_html = root / "androidApp/build/reports/lint-results-debug.html"
+
+    summary = "lint report not found"
+    if lint_txt.exists():
+        text = lint_txt.read_text(encoding="utf-8", errors="replace").strip()
+        summary = text.splitlines()[-1] if text else "0 errors, 0 warnings"
+
+    ev_dir_str = args.out_dir or (str(Path(env["PETIO_EVIDENCE_DIR"]) / "lint") if env.get("PETIO_EVIDENCE_DIR") else None)
+    if ev_dir_str:
+        ev_dir = Path(ev_dir_str)
+        ev_dir.mkdir(parents=True, exist_ok=True)
+        (ev_dir / "gradle-lint.log").write_text(proc.stdout + "\n" + proc.stderr, encoding="utf-8")
+        if lint_txt.exists():
+            shutil.copy2(lint_txt, ev_dir / "lint-results-debug.txt")
+
+    print(f"lint_exit_code: {proc.returncode}")
+    print(f"lint_summary: {summary}")
+    if lint_html.exists():
+        print(f"lint_html_report: {lint_html}")
+    if ev_dir_str:
+        print(f"saved_evidence_dir: {ev_dir_str}")
+    if proc.returncode != 0:
+        print(proc.stdout[-2000:], file=sys.stderr)
+        print(proc.stderr[-2000:], file=sys.stderr)
+    return proc.returncode
+
+
+def cmd_launch(args: argparse.Namespace) -> int:
+    root = repo_root()
+    sdk = find_sdk_dir(root)
+    run_id = args.run_id or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    run_dir = Path(f"/tmp/petio-verify-{run_id}")
+    avd_home = run_dir / "avd"
+    avd_name = f"petio_verify_{re.sub(r'[^a-zA-Z0-9_]', '_', run_id)}"
+    evidence_dir = root / ".verify-artifacts" / run_id
+    apk_path = root / "androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+
+    if not args.skip_build or not apk_path.exists():
+        print("Building :androidApp:assembleDebug ...")
+        build = subprocess.run(
+            ["./gradlew", ":androidApp:assembleDebug", "--no-daemon", "--console=plain"],
+            cwd=str(root),
+            text=True,
+            capture_output=True,
+        )
+        if build.returncode != 0:
+            print(build.stdout[-2000:], file=sys.stderr)
+            print(build.stderr[-2000:], file=sys.stderr)
+            return build.returncode
+
+    if not apk_path.exists():
+        print(f"ERROR: APK missing after build: {apk_path}", file=sys.stderr)
+        return 1
+
+    apk_sha = sha256_file(apk_path)
+    port = find_free_emulator_port(sdk)
+    serial = f"emulator-{port}"
+    sys_rel = create_disposable_avd(avd_home, avd_name, sdk)
+
+    emu_log = run_dir / "emulator.log"
+    emu_env = os.environ.copy()
+    emu_env["ANDROID_AVD_HOME"] = str(avd_home)
+    emu_env["ANDROID_SDK_ROOT"] = str(sdk)
+    emu_env["ANDROID_HOME"] = str(sdk)
+
+    gpu_mode = "host" if sys.platform == "darwin" else "swiftshader_indirect"
+    emu_cmd = [
+        emulator_bin(sdk),
+        "-avd",
+        avd_name,
+        "-port",
+        str(port),
+        "-no-window",
+        "-no-audio",
+        "-no-boot-anim",
+        "-no-snapshot",
+        "-wipe-data",
+        "-gpu",
+        gpu_mode,
+    ]
+    print(f"Starting disposable emulator {serial} ({sys_rel}) ...")
+    with emu_log.open("w", encoding="utf-8") as logf:
+        proc = subprocess.Popen(
+            emu_cmd,
+            env=emu_env,
+            stdout=logf,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+    env_path = run_dir / "env.sh"
+    env_vars = {
+        "PETIO_RUN_ID": run_id,
+        "PETIO_REPO_ROOT": str(root),
+        "PETIO_RUN_DIR": str(run_dir),
+        "PETIO_EVIDENCE_DIR": str(evidence_dir),
+        "PETIO_ADB_SERIAL": serial,
+        "PETIO_EMULATOR_PID": str(proc.pid),
+        "PETIO_AVD_HOME": str(avd_home),
+        "PETIO_AVD_NAME": avd_name,
+        "PETIO_APK_PATH": str(apk_path),
+        "PETIO_APK_SHA256": apk_sha,
+        "PETIO_APP_ID": APP_ID,
+        "PETIO_ACTIVITY": ACTIVITY,
+    }
+    env_path.write_text(
+        "".join(f"export {k}={shlex.quote(v)}\n" for k, v in env_vars.items()),
+        encoding="utf-8",
+    )
+
+    # Wait for Android boot completion and package manager readiness
+    deadline = time.time() + args.boot_timeout
+    booted = False
+    while time.time() < deadline:
+        if not pid_alive(proc.pid):
+            print(f"ERROR: emulator exited early. See {emu_log}", file=sys.stderr)
+            return 1
+        try:
+            state = adb_cmd(sdk, serial, ["get-state"], check=False, timeout=8)
+            if state.returncode == 0 and state.stdout.strip() == "device":
+                bc = adb_cmd(sdk, serial, ["shell", "getprop", "sys.boot_completed"], check=False, timeout=8)
+                pm = adb_cmd(sdk, serial, ["shell", "pm", "path", "android"], check=False, timeout=8)
+                if bc.stdout.strip() == "1" and "package:" in pm.stdout:
+                    booted = True
+                    break
+        except subprocess.TimeoutExpired:
+            pass
+        time.sleep(2.0)
+
+    if not booted:
+        try:
+            st = adb_cmd(sdk, serial, ["get-state"], check=False, timeout=8).stdout.strip()
+            bc = adb_cmd(sdk, serial, ["shell", "getprop", "sys.boot_completed"], check=False, timeout=8).stdout.strip()
+            pm = adb_cmd(sdk, serial, ["shell", "pm", "path", "android"], check=False, timeout=8).stdout.strip()
+        except subprocess.TimeoutExpired:
+            st, bc, pm = "timeout", "timeout", "timeout"
+        print(
+            f"ERROR: emulator {serial} did not finish booting within {args.boot_timeout}s "
+            f"(state={st!r}, boot_completed={bc!r}, pm={pm!r}). Run cleanup --env {env_path}",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Disable animations and system ANR dialogs for deterministic Compose UI driving
+    for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        adb_cmd(sdk, serial, ["shell", "settings", "put", "global", setting, "0"], check=False)
+    adb_cmd(sdk, serial, ["shell", "settings", "put", "global", "hide_error_dialogs", "1"], check=False)
+    adb_cmd(sdk, serial, ["shell", "wm", "dismiss-keyguard"], check=False)
+
+    print(f"Installing {apk_path.name} ...")
+    inst = adb_cmd(sdk, serial, ["install", "-r", "-t", str(apk_path)], check=False, timeout=90)
+    if inst.returncode != 0:
+        print(f"ERROR: apk install failed: {inst.stdout} {inst.stderr}", file=sys.stderr)
+        return 1
+
+    adb_cmd(sdk, serial, ["shell", "pm", "clear", APP_ID], check=False)
+    adb_cmd(sdk, serial, ["shell", "pm", "grant", APP_ID, "android.permission.POST_NOTIFICATIONS"], check=False)
+
+    print(f"Launching {ACTIVITY} ...")
+    launch_res = adb_cmd(sdk, serial, ["shell", "am", "start", "-W", "-n", ACTIVITY], check=False)
+    if launch_res.returncode != 0:
+        print(f"ERROR: activity launch failed: {launch_res.stdout} {launch_res.stderr}", file=sys.stderr)
+        return 1
+
+    print("Waiting for Petio onboarding UI ('Welcome to Petio') ...")
+    wait_for_text(sdk, serial, "Welcome to Petio", contains=True, timeout=45)
+
+    print("READY")
+    print(f"env_file: {env_path}")
+    print(f"adb_serial: {serial}")
+    print(f"emulator_pid: {proc.pid}")
+    print(f"evidence_dir: {evidence_dir}")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    root = repo_root()
+    sdk = find_sdk_dir(root)
+    env = load_env_file(args.env)
+
+    serial = require_env(env, "PETIO_ADB_SERIAL")
+    pid = int(require_env(env, "PETIO_EMULATOR_PID"))
+    apk_path = Path(require_env(env, "PETIO_APK_PATH"))
+    expected_sha = require_env(env, "PETIO_APK_SHA256")
+
+    ok = True
+    checks: List[Tuple[str, bool, str]] = []
+
+    alive = pid_alive(pid)
+    checks.append(("emulator_pid_alive", alive, f"pid={pid}"))
+    if not alive:
+        ok = False
+
+    state = adb_cmd(sdk, serial, ["get-state"], check=False)
+    state_ok = state.returncode == 0 and state.stdout.strip() == "device"
+    checks.append(("adb_device_online", state_ok, f"serial={serial} state={state.stdout.strip() or state.stderr.strip()}"))
+    if not state_ok:
+        ok = False
+
+    bc = adb_cmd(sdk, serial, ["shell", "getprop", "sys.boot_completed"], check=False)
+    boot_ok = bc.stdout.strip() == "1"
+    checks.append(("android_boot_completed", boot_ok, f"sys.boot_completed={bc.stdout.strip()}"))
+    if not boot_ok:
+        ok = False
+
+    pm = adb_cmd(sdk, serial, ["shell", "pm", "path", APP_ID], check=False)
+    pkg_ok = pm.returncode == 0 and "package:" in pm.stdout
+    checks.append(("app_installed", pkg_ok, pm.stdout.strip()))
+    if not pkg_ok:
+        ok = False
+
+    app_pid = adb_cmd(sdk, serial, ["shell", "pidof", APP_ID], check=False)
+    proc_ok = app_pid.returncode == 0 and bool(app_pid.stdout.strip())
+    checks.append(("app_process_running", proc_ok, f"pid={app_pid.stdout.strip() or 'none'}"))
+    if not proc_ok:
+        ok = False
+
+    current_sha = sha256_file(apk_path) if apk_path.exists() else "missing"
+    sha_ok = current_sha == expected_sha
+    checks.append(("apk_matches_launch_build", sha_ok, f"sha256={current_sha[:12]}"))
+    if not sha_ok:
+        ok = False
+
+    # Supabase ping (read-only)
+    ping_ns = argparse.Namespace(env=args.env, out=None)
+    ping_rc = cmd_supabase_ping(ping_ns)
+    checks.append(("supabase_ping", ping_rc == 0, "Auth /auth/v1/health + PostgREST RLS probe"))
+    if ping_rc != 0:
+        ok = False
+
+    # Lint report status (read-only inspection)
+    lint_txt = root / "androidApp/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt"
+    if lint_txt.exists():
+        last_line = lint_txt.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1]
+        lint_ok = not re.search(r"\b[1-9]\d*\s+errors?\b", last_line)
+        checks.append(("lint_report_clean", lint_ok, last_line))
+        if not lint_ok:
+            ok = False
+    else:
+        checks.append(("lint_report_clean", True, "not yet generated (run 'petio-verify lint')"))
+
+    print("=== DOCTOR SUMMARY ===")
+    for name, passed, detail in checks:
+        print(f"  [{'PASS' if passed else 'FAIL'}] {name}: {detail}")
+    return 0 if ok else 1
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    root = repo_root()
+    sdk = find_sdk_dir(root)
+    env = load_env_file(args.env)
+    serial = require_env(env, "PETIO_ADB_SERIAL")
+
+    if args.ui_cmd == "dump":
+        xml_text = dump_ui_xml(sdk, serial)
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(xml_text, encoding="utf-8")
+        nodes = parse_nodes(xml_text)
+        for idx, n in enumerate(nodes):
+            t = n.get("text", "")
+            d = n.get("content-desc", "")
+            if t or d or n.get("clickable") == "true":
+                cls = n.get("class", "").split(".")[-1]
+                print(f"[{idx}] class={cls} text={t!r} desc={d!r} clickable={n.get('clickable')} bounds={n.get('bounds')}")
+        return 0
+
+    if args.ui_cmd == "wait":
+        xml_text = wait_for_text(sdk, serial, args.text, contains=args.contains, timeout=args.timeout)
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(xml_text, encoding="utf-8")
+        print(f"FOUND: {args.text!r}")
+        return 0
+
+    if args.ui_cmd == "tap":
+        xml_text = dump_ui_xml(sdk, serial)
+        nodes = parse_nodes(xml_text)
+        matches = find_matching_nodes(nodes, text=args.text, desc=args.desc, cls=args.cls, contains=args.contains)
+        if not matches or args.index >= len(matches):
+            raise SystemExit(
+                f"ERROR: no node matched text={args.text!r} desc={args.desc!r} class={args.cls!r} contains={args.contains} index={args.index} (found {len(matches)})"
+            )
+        target = matches[args.index]
+        x1, y1, x2, y2 = parse_bounds(target.get("bounds", ""))
+        cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+        adb_cmd(sdk, serial, ["shell", "input", "tap", str(cx), str(cy)])
+        print(f"TAPPED ({cx},{cy}) text={target.get('text')!r} desc={target.get('content-desc')!r} class={target.get('class')!r}")
+        return 0
+
+    if args.ui_cmd == "type":
+        if args.text or args.desc:
+            xml_text = dump_ui_xml(sdk, serial)
+            nodes = parse_nodes(xml_text)
+            matches = find_matching_nodes(nodes, text=args.text, desc=args.desc, contains=args.contains)
+            if not matches or args.index >= len(matches):
+                raise SystemExit(f"ERROR: no field matched text={args.text!r} desc={args.desc!r}")
+            x1, y1, x2, y2 = parse_bounds(matches[args.index].get("bounds", ""))
+            adb_cmd(sdk, serial, ["shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)])
+            time.sleep(0.9)
+        if args.clear:
+            adb_cmd(sdk, serial, ["shell", "input", "keyevent", "KEYCODE_MOVE_END"], check=False)
+            for _ in range(32):
+                adb_cmd(sdk, serial, ["shell", "input", "keyevent", "KEYCODE_DEL"], check=False)
+        # Escape spaces for `adb shell input text`
+        escaped = args.value.replace(" ", "%s")
+        adb_cmd(sdk, serial, ["shell", "input", "text", escaped])
+        time.sleep(0.5)
+        if args.hide_keyboard:
+            ime = adb_cmd(sdk, serial, ["shell", "dumpsys", "input_method"], check=False).stdout
+            if "mInputShown=true" in ime:
+                adb_cmd(sdk, serial, ["shell", "input", "keyevent", "4"], check=False)
+                time.sleep(0.6)
+        print(f"TYPED {args.value!r}")
+        return 0
+
+    if args.ui_cmd == "scroll":
+        sz = adb_cmd(sdk, serial, ["shell", "wm", "size"]).stdout
+        m = re.search(r"(\d+)x(\d+)", sz)
+        w, h = (int(m.group(1)), int(m.group(2))) if m else (1080, 2400)
+        x = w // 2
+        y_start, y_end = (int(h * 0.78), int(h * 0.25)) if args.direction == "down" else (int(h * 0.25), int(h * 0.78))
+        adb_cmd(sdk, serial, ["shell", "input", "swipe", str(x), str(y_start), str(x), str(y_end), "300"])
+        print(f"SCROLLED {args.direction} ({x},{y_start} -> {x},{y_end})")
+        return 0
+
+    if args.ui_cmd == "back":
+        adb_cmd(sdk, serial, ["shell", "input", "keyevent", "4"])
+        print("PRESSED BACK")
+        return 0
+
+    if args.ui_cmd == "screenshot":
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.run([adb_bin(sdk), "-s", serial, "exec-out", "screencap", "-p"], capture_output=True)
+        if proc.returncode != 0 or not proc.stdout.startswith(b"\x89PNG"):
+            raise SystemExit(f"ERROR: screencap failed (rc={proc.returncode}, bytes={len(proc.stdout)})")
+        out.write_bytes(proc.stdout)
+        print(f"SCREENSHOT saved: {out} ({len(proc.stdout)} bytes)")
+        return 0
+
+    raise SystemExit(f"Unknown ui subcommand: {args.ui_cmd}")
+
+
+def cmd_db(args: argparse.Namespace) -> int:
+    root = repo_root()
+    sdk = find_sdk_dir(root)
+    env = load_env_file(args.env)
+    serial = require_env(env, "PETIO_ADB_SERIAL")
+
+    with tempfile.TemporaryDirectory(prefix="petio-db-") as tmp:
+        tmp_dir = Path(tmp)
+        for suffix in ("", "-wal", "-shm"):
+            remote_name = f"databases/petio.db{suffix}"
+            proc = subprocess.run(
+                [adb_bin(sdk), "-s", serial, "exec-out", "run-as", APP_ID, "cat", remote_name],
+                capture_output=True,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                (tmp_dir / f"petio.db{suffix}").write_bytes(proc.stdout)
+            elif suffix == "":
+                raise SystemExit(f"ERROR: failed to read {remote_name} via run-as: {proc.stderr.decode('utf-8', 'replace')}")
+
+        db_file = tmp_dir / "petio.db"
+        res = run_cmd(["sqlite3", "-readonly", "-header", "-column", str(db_file), args.sql], check=False)
+        print(res.stdout, end="")
+        if res.stderr:
+            print(res.stderr, file=sys.stderr, end="")
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(f"-- SQL: {args.sql}\n{res.stdout}", encoding="utf-8")
+            print(f"saved_evidence: {out}")
+        return res.returncode
+
+
+def cmd_logcat(args: argparse.Namespace) -> int:
+    root = repo_root()
+    sdk = find_sdk_dir(root)
+    env = load_env_file(args.env)
+    serial = require_env(env, "PETIO_ADB_SERIAL")
+
+    pid_res = adb_cmd(sdk, serial, ["shell", "pidof", APP_ID], check=False)
+    pid = pid_res.stdout.strip().split()[0] if pid_res.stdout.strip() else None
+
+    cmd = ["logcat", "-d", "-v", "time"]
+    if pid:
+        cmd.extend(["--pid", pid])
+    res = adb_cmd(sdk, serial, cmd, check=False)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(res.stdout, encoding="utf-8")
+    print(f"LOGCAT saved: {out} ({len(res.stdout.splitlines())} lines, pid={pid or 'all'})")
+    return 0
+
+
+def cmd_cleanup(args: argparse.Namespace) -> int:
+    root = repo_root()
+    sdk = find_sdk_dir(root)
+    env = load_env_file(args.env)
+
+    serial = env.get("PETIO_ADB_SERIAL")
+    pid_str = env.get("PETIO_EMULATOR_PID")
+    run_dir = env.get("PETIO_RUN_DIR")
+    evidence_dir = env.get("PETIO_EVIDENCE_DIR")
+
+    if serial:
+        adb_cmd(sdk, serial, ["emu", "kill"], check=False)
+
+    if pid_str and pid_str.isdigit():
+        pid = int(pid_str)
+        deadline = time.time() + 15
+        while time.time() < deadline and pid_alive(pid):
+            time.sleep(0.5)
+        if pid_alive(pid):
+            try:
+                os.kill(pid, signal.SIGTERM)
+                time.sleep(2.0)
+            except OSError:
+                pass
+        if pid_alive(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        print(f"stopped_emulator_pid: {pid} (alive={pid_alive(pid)})")
+
+    if run_dir and run_dir.startswith("/tmp/petio-verify-"):
+        shutil.rmtree(run_dir, ignore_errors=True)
+        print(f"removed_scratch_dir: {run_dir}")
+
+    if evidence_dir:
+        ev = Path(evidence_dir)
+        files = sorted(str(p.relative_to(ev)) for p in ev.rglob("*") if p.is_file()) if ev.exists() else []
+        print(f"preserved_evidence_dir: {ev} ({len(files)} files)")
+        for f in files:
+            print(f"  - {f}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="petio-verify", description="Petio verification driver")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    p_launch = sub.add_parser("launch", help="Build debug APK, boot disposable AVD, install and launch Petio")
+    p_launch.add_argument("--run-id", help="Custom run identifier")
+    p_launch.add_argument("--skip-build", action="store_true", help="Reuse existing androidApp debug APK")
+    p_launch.add_argument("--boot-timeout", type=int, default=180, help="Emulator boot timeout in seconds")
+    p_launch.set_defaults(func=cmd_launch)
+
+    p_doc = sub.add_parser("doctor", help="Read-only health check for emulator, app, build, Supabase, and lint")
+    p_doc.add_argument("--env", help="Path to env.sh emitted by launch")
+    p_doc.set_defaults(func=cmd_doctor)
+
+    p_lint = sub.add_parser("lint", help="Run Android Lint across Petio modules and archive report")
+    p_lint.add_argument("--env", help="Path to env.sh emitted by launch")
+    p_lint.add_argument("--out-dir", help="Override evidence output directory")
+    p_lint.set_defaults(func=cmd_lint)
+
+    p_ping = sub.add_parser("supabase-ping", help="Ping Supabase Auth health and PostgREST RLS endpoints")
+    p_ping.add_argument("--env", help="Path to env.sh emitted by launch")
+    p_ping.add_argument("--out", help="Override evidence output file path")
+    p_ping.set_defaults(func=cmd_supabase_ping)
+
+    p_ui = sub.add_parser("ui", help="Drive and inspect Android UI via uiautomator/adb")
+    p_ui.add_argument("--env", help="Path to env.sh emitted by launch")
+    ui_sub = p_ui.add_subparsers(dest="ui_cmd", required=True)
+
+    u_dump = ui_sub.add_parser("dump", help="Dump UI accessibility hierarchy")
+    u_dump.add_argument("--out", help="Write raw XML hierarchy to file")
+
+    u_wait = ui_sub.add_parser("wait", help="Wait for text to appear in UI hierarchy")
+    u_wait.add_argument("--text", required=True)
+    u_wait.add_argument("--contains", action="store_true", default=True)
+    u_wait.add_argument("--exact", dest="contains", action="store_false")
+    u_wait.add_argument("--timeout", type=int, default=30)
+    u_wait.add_argument("--out", help="Write matching XML hierarchy to file")
+
+    u_tap = ui_sub.add_parser("tap", help="Tap a node by text, content-desc, or class")
+    u_tap.add_argument("--text")
+    u_tap.add_argument("--desc")
+    u_tap.add_argument("--class", dest="cls")
+    u_tap.add_argument("--contains", action="store_true")
+    u_tap.add_argument("--index", type=int, default=0)
+
+    u_type = ui_sub.add_parser("type", help="Focus labeled field and type text")
+    u_type.add_argument("--text")
+    u_type.add_argument("--desc")
+    u_type.add_argument("--contains", action="store_true")
+    u_type.add_argument("--index", type=int, default=0)
+    u_type.add_argument("--value", required=True)
+    u_type.add_argument("--clear", action="store_true", help="Clear existing field text before typing")
+    u_type.add_argument("--hide-keyboard", action="store_true")
+
+    u_scroll = ui_sub.add_parser("scroll", help="Scroll screen vertically")
+    u_scroll.add_argument("--direction", choices=["down", "up"], default="down")
+
+    ui_sub.add_parser("back", help="Press Android Back button")
+
+    u_ss = ui_sub.add_parser("screenshot", help="Capture PNG screenshot")
+    u_ss.add_argument("--out", required=True)
+    p_ui.set_defaults(func=cmd_ui)
+
+    p_db = sub.add_parser("db", help="Read-only SQLite inspection of app database")
+    p_db.add_argument("--env", help="Path to env.sh emitted by launch")
+    db_sub = p_db.add_subparsers(dest="db_cmd", required=True)
+    d_q = db_sub.add_parser("query", help="Run a read-only SELECT against databases/petio.db")
+    d_q.add_argument("--sql", required=True)
+    d_q.add_argument("--out", help="Save query output to evidence file")
+    p_db.set_defaults(func=cmd_db)
+
+    p_log = sub.add_parser("logcat", help="Capture app logcat to evidence file")
+    p_log.add_argument("--env", help="Path to env.sh emitted by launch")
+    p_log.add_argument("--out", required=True)
+    p_log.set_defaults(func=cmd_logcat)
+
+    p_clean = sub.add_parser("cleanup", help="Stop run emulator and delete scratch AVD/state; preserves evidence")
+    p_clean.add_argument("--env", required=True, help="Path to env.sh emitted by launch")
+    p_clean.set_defaults(func=cmd_cleanup)
+
+    return p
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

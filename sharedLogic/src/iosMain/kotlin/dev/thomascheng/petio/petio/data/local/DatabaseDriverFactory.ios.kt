@@ -6,6 +6,16 @@ import dev.thomascheng.petio.petio.db.PetioDatabase
 
 actual class DatabaseDriverFactory {
     actual fun createDriver(): SqlDriver {
-        return NativeSqliteDriver(PetioDatabase.Schema, "petio.db")
+        return NativeSqliteDriver(
+            schema = PetioDatabase.Schema,
+            name = "petio.db",
+            onConfiguration = { config ->
+                config.copy(
+                    extendedConfig = config.extendedConfig.copy(
+                        foreignKeyConstraints = true
+                    )
+                )
+            }
+        )
     }
 }

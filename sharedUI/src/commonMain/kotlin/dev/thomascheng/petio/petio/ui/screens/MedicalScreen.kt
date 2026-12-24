@@ -42,6 +42,7 @@ import dev.thomascheng.petio.petio.ui.components.MedicationCard
 import dev.thomascheng.petio.petio.ui.components.VaccinationCard
 import dev.thomascheng.petio.petio.ui.components.VetVisitCard
 import dev.thomascheng.petio.petio.ui.components.WeightTrendCanvasChart
+import dev.thomascheng.petio.petio.ui.sheets.LogMedicationBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogVetVisitBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogWeightBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
@@ -91,6 +92,7 @@ fun MedicalScreen(
             invoicePath = "invoices/visit_20261014.pdf"
         )
     ),
+    takenMedicationIds: Set<String> = emptySet(),
     onLogVetVisit: (
         date: String,
         clinic: String,
@@ -104,6 +106,14 @@ fun MedicalScreen(
     ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     onLogWeight: (weight: Double, notes: String?, date: String) -> Unit = { _, _, _ -> },
     onMedicationToggle: (id: String, taken: Boolean) -> Unit = { _, _ -> },
+    onAddMedication: (
+        name: String,
+        dosage: String,
+        frequency: String,
+        times: List<String>,
+        startDate: String,
+        instructions: String?
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onShareDocument: (title: String, text: String) -> Unit = { _, _ -> }
 ) {
     val colors = PetioTheme.colors
@@ -112,6 +122,7 @@ fun MedicalScreen(
 
     var showLogVisitSheet by remember { mutableStateOf(false) }
     var showLogWeightSheet by remember { mutableStateOf(false) }
+    var showAddMedicationSheet by remember { mutableStateOf(false) }
     var viewingDocumentPath by remember { mutableStateOf<String?>(null) }
 
     // Calculate annual vet spend
@@ -350,12 +361,25 @@ fun MedicalScreen(
         // 6. Medications Section
         if (selectedSection == "All" || selectedSection == "Medications") {
             item {
-                Text(
-                    text = "Active Medications & Reminders",
-                    style = PetioTheme.typography.headline.copy(fontSize = 17.sp),
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Active Medications & Reminders",
+                        style = PetioTheme.typography.headline.copy(fontSize = 17.sp),
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Button(
+                        onClick = { showAddMedicationSheet = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.careBlue)
+                    ) {
+                        Text("➕ Add", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
@@ -371,6 +395,7 @@ fun MedicalScreen(
                 items(medications) { med ->
                     MedicationCard(
                         medication = med,
+                        isTakenToday = med.id in takenMedicationIds,
                         onTakenToggled = { taken -> onMedicationToggle(med.id, taken) }
                     )
                 }
@@ -400,6 +425,17 @@ fun MedicalScreen(
             onDismiss = { showLogWeightSheet = false },
             onSaveWeight = { weight, notes, date ->
                 onLogWeight(weight, notes, date)
+            }
+        )
+    }
+
+    // Modal Sheet for Adding Medication
+    if (showAddMedicationSheet) {
+        LogMedicationBottomSheet(
+            onDismiss = { showAddMedicationSheet = false },
+            onSaveMedication = { name, dosage, frequency, times, startDate, _, instructions ->
+                onAddMedication(name, dosage, frequency, times, startDate, instructions)
+                showAddMedicationSheet = false
             }
         )
     }

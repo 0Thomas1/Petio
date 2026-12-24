@@ -3,6 +3,7 @@ package dev.thomascheng.petio.petio.data.medical
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.benasher44.uuid.uuid4
+import dev.thomascheng.petio.petio.data.supabase.hasAuthenticatedSession
 import dev.thomascheng.petio.petio.db.PetioDatabase
 import dev.thomascheng.petio.petio.domain.models.VetVisit
 import io.github.jan.supabase.SupabaseClient
@@ -56,30 +57,34 @@ class VetVisitRepository(
         documentPath: String? = null
     ): VetVisit = withContext(Dispatchers.Default) {
         val id = uuid4().toString()
+        val pendingId = uuid4().toString()
         val nowMs = Clock.System.now().toEpochMilliseconds()
 
-        db.petioDatabaseQueries.insertVetVisit(
-            id = id,
-            pet_id = petId,
-            visit_date = visitDate,
-            clinic_name = clinicName,
-            veterinarian = veterinarian,
-            visit_type = visitType,
-            diagnosis = diagnosis,
-            notes = notes,
-            cost = cost,
-            invoice_path = invoicePath,
-            document_path = documentPath,
-            sync_status = "PENDING"
-        )
-
-        db.petioDatabaseQueries.insertPendingSync(
-            id = uuid4().toString(),
-            entity_type = "vet_visits",
-            entity_id = id,
-            action = "INSERT",
-            timestamp = nowMs
-        )
+        db.transaction {
+            val ownerId = db.petioDatabaseQueries.selectPetById(petId).executeAsOneOrNull()?.owner_id ?: "legacy_unknown"
+            db.petioDatabaseQueries.insertVetVisit(
+                id = id,
+                pet_id = petId,
+                visit_date = visitDate,
+                clinic_name = clinicName,
+                veterinarian = veterinarian,
+                visit_type = visitType,
+                diagnosis = diagnosis,
+                notes = notes,
+                cost = cost,
+                invoice_path = invoicePath,
+                document_path = documentPath,
+                sync_status = "PENDING"
+            )
+            db.petioDatabaseQueries.insertPendingSync(
+                id = pendingId,
+                entity_type = "vet_visits",
+                entity_id = id,
+                action = "INSERT",
+                timestamp = nowMs,
+                owner_id = ownerId
+            )
+        }
 
         val visit = VetVisit(
             id = id,
@@ -95,27 +100,48 @@ class VetVisitRepository(
             documentPath = documentPath
         )
 
-        if (client != null) {
+        if (client != null && client.hasAuthenticatedSession()) {
             runCatching {
                 client.postgrest["vet_visits"].insert(visit)
-                db.petioDatabaseQueries.insertVetVisit(
-                    id = id,
-                    pet_id = petId,
-                    visit_date = visitDate,
-                    clinic_name = clinicName,
-                    veterinarian = veterinarian,
-                    visit_type = visitType,
-                    diagnosis = diagnosis,
-                    notes = notes,
-                    cost = cost,
-                    invoice_path = invoicePath,
-                    document_path = documentPath,
-                    sync_status = "SYNCED"
-                )
+                db.transaction {
+                    if (db.petioDatabaseQueries.countOtherPendingSyncForEntity("vet_visits", id, pendingId).executeAsOne() == 0L) {
+                        db.petioDatabaseQueries.updateVetVisitSyncStatus("SYNCED", id)
+                    }
+                    db.petioDatabaseQueries.deletePendingSync(pendingId)
+                }
             }
         }
 
         visit
+    }
+
+    suspend fun pullVetVisitsFromCloud(petId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        val c = client ?: return@withContext Result.failure(IllegalStateException("SupabaseClient not configured"))
+        runCatching {
+            val remote = c.postgrest["vet_visits"].select {
+                filter { eq("pet_id", petId) }
+            }.decodeList<VetVisit>()
+
+            remote.forEach { item ->
+                val local = db.petioDatabaseQueries.selectVetVisitById(item.id).executeAsOneOrNull()
+                if (local == null || local.sync_status != "PENDING") {
+                    db.petioDatabaseQueries.insertVetVisit(
+                        id = item.id,
+                        pet_id = item.petId,
+                        visit_date = item.visitDate,
+                        clinic_name = item.clinicName,
+                        veterinarian = item.veterinarian,
+                        visit_type = item.visitType,
+                        diagnosis = item.diagnosis,
+                        notes = item.notes,
+                        cost = item.cost,
+                        invoice_path = item.invoicePath,
+                        document_path = item.documentPath,
+                        sync_status = "SYNCED"
+                    )
+                }
+            }
+        }
     }
 
     suspend fun getSignedInvoiceUrl(invoicePath: String): Result<String> = runCatching {

@@ -27,9 +27,10 @@ import dev.thomascheng.petio.petio.domain.models.Medication
 @Composable
 fun MedicationCard(
     medication: Medication,
+    isTakenToday: Boolean = false,
     onTakenToggled: (Boolean) -> Unit = {}
 ) {
-    var takenToday by remember { mutableStateOf(false) }
+    var takenToday by remember(medication.id, isTakenToday) { mutableStateOf(isTakenToday) }
 
     Card(
         modifier = Modifier

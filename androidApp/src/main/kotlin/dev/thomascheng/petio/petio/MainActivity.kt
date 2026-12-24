@@ -10,6 +10,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import dev.thomascheng.petio.petio.data.local.DatabaseDriverFactory
 import dev.thomascheng.petio.petio.di.PetioAppContainer
 import dev.thomascheng.petio.petio.network.AndroidNetworkMonitor
+import dev.thomascheng.petio.petio.notifications.AndroidReminderScheduler
+import dev.thomascheng.petio.petio.platform.ShareSheet
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,10 +23,14 @@ class MainActivity : ComponentActivity() {
                 val driver = DatabaseDriverFactory(applicationContext).createDriver()
                 PetioAppContainer(
                     driver = driver,
-                    networkMonitor = AndroidNetworkMonitor(applicationContext)
+                    networkMonitor = AndroidNetworkMonitor(applicationContext),
+                    reminderScheduler = AndroidReminderScheduler(applicationContext)
                 )
             }
-            App(container = container)
+            App(
+                container = container,
+                onShareText = { summaryText -> ShareSheet(this).shareText("Vet Health Summary", summaryText) }
+            )
         }
     }
 }

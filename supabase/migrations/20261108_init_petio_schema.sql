@@ -165,36 +165,36 @@ create policy "Active users own pets" on public.pets for all
   using (exists (select 1 from public.profiles where profiles.id = auth.uid() and profiles.is_active = true) and auth.uid() = owner_id);
 
 drop policy if exists "Users own weight logs" on public.weight_logs;
-create policy "Users own weight logs" on public.weight_logs for all 
-  using (exists (select 1 from public.pets where pets.id = weight_logs.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own weight logs" on public.weight_logs for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = weight_logs.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 drop policy if exists "Users own vaccinations" on public.vaccinations;
-create policy "Users own vaccinations" on public.vaccinations for all 
-  using (exists (select 1 from public.pets where pets.id = vaccinations.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own vaccinations" on public.vaccinations for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = vaccinations.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 drop policy if exists "Users own medications" on public.medications;
-create policy "Users own medications" on public.medications for all 
-  using (exists (select 1 from public.pets where pets.id = medications.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own medications" on public.medications for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = medications.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 drop policy if exists "Users own vet visits" on public.vet_visits;
-create policy "Users own vet visits" on public.vet_visits for all 
-  using (exists (select 1 from public.pets where pets.id = vet_visits.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own vet visits" on public.vet_visits for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = vet_visits.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 drop policy if exists "Users own meal logs" on public.meal_logs;
-create policy "Users own meal logs" on public.meal_logs for all 
-  using (exists (select 1 from public.pets where pets.id = meal_logs.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own meal logs" on public.meal_logs for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = meal_logs.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 drop policy if exists "Users own activity logs" on public.activity_logs;
-create policy "Users own activity logs" on public.activity_logs for all 
-  using (exists (select 1 from public.pets where pets.id = activity_logs.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own activity logs" on public.activity_logs for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = activity_logs.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 drop policy if exists "Users own bathroom logs" on public.bathroom_logs;
-create policy "Users own bathroom logs" on public.bathroom_logs for all 
-  using (exists (select 1 from public.pets where pets.id = bathroom_logs.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own bathroom logs" on public.bathroom_logs for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = bathroom_logs.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 drop policy if exists "Users own mood logs" on public.mood_logs;
-create policy "Users own mood logs" on public.mood_logs for all 
-  using (exists (select 1 from public.pets where pets.id = mood_logs.pet_id and pets.owner_id = auth.uid()));
+create policy "Users own mood logs" on public.mood_logs for all
+  using (exists (select 1 from public.pets join public.profiles on profiles.id = pets.owner_id where pets.id = mood_logs.pet_id and pets.owner_id = auth.uid() and profiles.is_active = true));
 
 -- ========================================================
 -- 6. STORAGE BUCKETS & POLICIES
@@ -216,5 +216,40 @@ create policy "Auth users can upload avatars" on storage.objects for insert
   with check (bucket_id = 'pet-avatars' and auth.role() = 'authenticated');
 
 drop policy if exists "Auth users can access medical records" on storage.objects;
-create policy "Auth users can access medical records" on storage.objects for all 
-  using (bucket_id = 'medical-records' and auth.role() = 'authenticated');
+drop policy if exists "Users can read own medical records" on storage.objects;
+create policy "Users can read own medical records" on storage.objects for select
+  using (
+    bucket_id = 'medical-records'
+    and owner_id = auth.uid()::text
+    and exists (select 1 from public.profiles where id = auth.uid() and is_active = true)
+  );
+
+drop policy if exists "Users can upload own medical records" on storage.objects;
+create policy "Users can upload own medical records" on storage.objects for insert
+  with check (
+    bucket_id = 'medical-records'
+    and auth.role() = 'authenticated'
+    and owner_id = auth.uid()::text
+    and exists (select 1 from public.profiles where id = auth.uid() and is_active = true)
+  );
+
+drop policy if exists "Users can update own medical records" on storage.objects;
+create policy "Users can update own medical records" on storage.objects for update
+  using (
+    bucket_id = 'medical-records'
+    and owner_id = auth.uid()::text
+    and exists (select 1 from public.profiles where id = auth.uid() and is_active = true)
+  )
+  with check (
+    bucket_id = 'medical-records'
+    and owner_id = auth.uid()::text
+    and exists (select 1 from public.profiles where id = auth.uid() and is_active = true)
+  );
+
+drop policy if exists "Users can delete own medical records" on storage.objects;
+create policy "Users can delete own medical records" on storage.objects for delete
+  using (
+    bucket_id = 'medical-records'
+    and owner_id = auth.uid()::text
+    and exists (select 1 from public.profiles where id = auth.uid() and is_active = true)
+  );

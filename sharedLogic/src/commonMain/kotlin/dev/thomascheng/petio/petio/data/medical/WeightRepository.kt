@@ -3,6 +3,7 @@ package dev.thomascheng.petio.petio.data.medical
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.benasher44.uuid.uuid4
+import dev.thomascheng.petio.petio.data.supabase.hasAuthenticatedSession
 import dev.thomascheng.petio.petio.db.PetioDatabase
 import dev.thomascheng.petio.petio.domain.models.WeightLog
 import io.github.jan.supabase.SupabaseClient
@@ -42,24 +43,28 @@ class WeightRepository(
         loggedAt: String = Clock.System.now().toString()
     ): WeightLog = withContext(Dispatchers.Default) {
         val id = uuid4().toString()
+        val pendingId = uuid4().toString()
         val nowMs = Clock.System.now().toEpochMilliseconds()
 
-        db.petioDatabaseQueries.insertWeightLog(
-            id = id,
-            pet_id = petId,
-            weight = weight,
-            logged_at = loggedAt,
-            notes = notes,
-            sync_status = "PENDING"
-        )
-
-        db.petioDatabaseQueries.insertPendingSync(
-            id = uuid4().toString(),
-            entity_type = "weight_logs",
-            entity_id = id,
-            action = "INSERT",
-            timestamp = nowMs
-        )
+        db.transaction {
+            val ownerId = db.petioDatabaseQueries.selectPetById(petId).executeAsOneOrNull()?.owner_id ?: "legacy_unknown"
+            db.petioDatabaseQueries.insertWeightLog(
+                id = id,
+                pet_id = petId,
+                weight = weight,
+                logged_at = loggedAt,
+                notes = notes,
+                sync_status = "PENDING"
+            )
+            db.petioDatabaseQueries.insertPendingSync(
+                id = pendingId,
+                entity_type = "weight_logs",
+                entity_id = id,
+                action = "INSERT",
+                timestamp = nowMs,
+                owner_id = ownerId
+            )
+        }
 
         val log = WeightLog(
             id = id,
@@ -69,17 +74,15 @@ class WeightRepository(
             notes = notes
         )
 
-        if (client != null) {
+        if (client != null && client.hasAuthenticatedSession()) {
             runCatching {
                 client.postgrest["weight_logs"].insert(log)
-                db.petioDatabaseQueries.insertWeightLog(
-                    id = id,
-                    pet_id = petId,
-                    weight = weight,
-                    logged_at = loggedAt,
-                    notes = notes,
-                    sync_status = "SYNCED"
-                )
+                db.transaction {
+                    if (db.petioDatabaseQueries.countOtherPendingSyncForEntity("weight_logs", id, pendingId).executeAsOne() == 0L) {
+                        db.petioDatabaseQueries.updateWeightLogSyncStatus("SYNCED", id)
+                    }
+                    db.petioDatabaseQueries.deletePendingSync(pendingId)
+                }
             }
         }
 

@@ -3,6 +3,8 @@ package dev.thomascheng.petio.petio.data.wellness
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.benasher44.uuid.uuid4
+import dev.thomascheng.petio.petio.data.supabase.authenticatedUserIdOrNull
+import dev.thomascheng.petio.petio.data.supabase.hasAuthenticatedSession
 import dev.thomascheng.petio.petio.db.PetioDatabase
 import dev.thomascheng.petio.petio.domain.models.MealLog
 import io.github.jan.supabase.SupabaseClient
@@ -48,27 +50,31 @@ class MealRepository(
         loggedAt: String = Clock.System.now().toString()
     ): MealLog = withContext(Dispatchers.Default) {
         val id = uuid4().toString()
+        val pendingId = uuid4().toString()
         val nowMs = Clock.System.now().toEpochMilliseconds()
 
-        db.petioDatabaseQueries.insertMealLog(
-            id = id,
-            pet_id = petId,
-            food_type = foodType,
-            portion_value = portionValue,
-            portion_unit = portionUnit,
-            appetite = appetite,
-            logged_at = loggedAt,
-            notes = notes,
-            sync_status = "PENDING"
-        )
-
-        db.petioDatabaseQueries.insertPendingSync(
-            id = uuid4().toString(),
-            entity_type = "meal_logs",
-            entity_id = id,
-            action = "INSERT",
-            timestamp = nowMs
-        )
+        db.transaction {
+            val ownerId = db.petioDatabaseQueries.selectPetById(petId).executeAsOneOrNull()?.owner_id ?: "legacy_unknown"
+            db.petioDatabaseQueries.insertMealLog(
+                id = id,
+                pet_id = petId,
+                food_type = foodType,
+                portion_value = portionValue,
+                portion_unit = portionUnit,
+                appetite = appetite,
+                logged_at = loggedAt,
+                notes = notes,
+                sync_status = "PENDING"
+            )
+            db.petioDatabaseQueries.insertPendingSync(
+                id = pendingId,
+                entity_type = "meal_logs",
+                entity_id = id,
+                action = "INSERT",
+                timestamp = nowMs,
+                owner_id = ownerId
+            )
+        }
 
         val log = MealLog(
             id = id,
@@ -81,24 +87,50 @@ class MealRepository(
             notes = notes
         )
 
-        if (client != null) {
+        if (client != null && client.hasAuthenticatedSession()) {
             runCatching {
                 client.postgrest["meal_logs"].insert(log)
-                db.petioDatabaseQueries.insertMealLog(
-                    id = id,
-                    pet_id = petId,
-                    food_type = foodType,
-                    portion_value = portionValue,
-                    portion_unit = portionUnit,
-                    appetite = appetite,
-                    logged_at = loggedAt,
-                    notes = notes,
-                    sync_status = "SYNCED"
-                )
+                db.transaction {
+                    if (db.petioDatabaseQueries.countOtherPendingSyncForEntity("meal_logs", id, pendingId).executeAsOne() == 0L) {
+                        db.petioDatabaseQueries.updateMealLogSyncStatus("SYNCED", id)
+                    }
+                    db.petioDatabaseQueries.deletePendingSync(pendingId)
+                }
             }
         }
 
         log
+    }
+
+    suspend fun deleteMeal(id: String) = withContext(Dispatchers.Default) {
+        val pendingId = uuid4().toString()
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        var hasPriorPending = true
+        var resolvedOwnerId = "legacy_unknown"
+        db.transaction {
+            val petId = db.petioDatabaseQueries.selectMealLogById(id).executeAsOneOrNull()?.pet_id
+            resolvedOwnerId = petId?.let { db.petioDatabaseQueries.selectPetById(it).executeAsOneOrNull()?.owner_id } ?: "legacy_unknown"
+            db.petioDatabaseQueries.deleteMealLogById(id)
+            db.petioDatabaseQueries.insertPendingSync(
+                id = pendingId,
+                entity_type = "meal_logs",
+                entity_id = id,
+                action = "DELETE",
+                timestamp = nowMs,
+                owner_id = resolvedOwnerId
+            )
+            hasPriorPending = db.petioDatabaseQueries
+                .countOtherPendingSyncForEntity("meal_logs", id, pendingId)
+                .executeAsOne() > 0L
+        }
+        if (!hasPriorPending && client != null && client.authenticatedUserIdOrNull() == resolvedOwnerId) {
+            runCatching {
+                client.postgrest["meal_logs"].delete {
+                    filter { eq("id", id) }
+                }
+                db.petioDatabaseQueries.deletePendingSync(pendingId)
+            }
+        }
     }
 
     suspend fun pullMealsFromCloud(petId: String): Result<Unit> = withContext(Dispatchers.Default) {

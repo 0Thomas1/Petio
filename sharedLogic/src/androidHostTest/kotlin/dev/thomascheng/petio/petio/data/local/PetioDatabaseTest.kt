@@ -92,7 +92,8 @@ class PetioDatabaseTest {
             entity_type = "meal_logs",
             entity_id = "meal-1",
             action = "INSERT",
-            timestamp = 1700000000L
+            timestamp = 1700000000L,
+            owner_id = "user-1"
         )
 
         val pending = db.petioDatabaseQueries.selectPendingSync().executeAsList()

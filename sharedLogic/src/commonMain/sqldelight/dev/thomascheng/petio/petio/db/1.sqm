@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS app_state (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
+ALTER TABLE pending_sync ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy_unknown';
+
+UPDATE pending_sync
+SET owner_id = COALESCE(
+    (SELECT owner_id FROM pets WHERE pets.id = pending_sync.entity_id AND pending_sync.entity_type = 'pets'),
+    (SELECT p.owner_id FROM meal_logs l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'meal_logs'),
+    (SELECT p.owner_id FROM activity_logs l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'activity_logs'),
+    (SELECT p.owner_id FROM bathroom_logs l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'bathroom_logs'),
+    (SELECT p.owner_id FROM mood_logs l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'mood_logs'),
+    (SELECT p.owner_id FROM weight_logs l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'weight_logs'),
+    (SELECT p.owner_id FROM vaccinations l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'vaccinations'),
+    (SELECT p.owner_id FROM vet_visits l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'vet_visits'),
+    (SELECT p.owner_id FROM medications l JOIN pets p ON p.id = l.pet_id WHERE l.id = pending_sync.entity_id AND pending_sync.entity_type = 'medications'),
+    'legacy_unknown'
+);

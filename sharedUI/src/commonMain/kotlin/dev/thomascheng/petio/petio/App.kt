@@ -45,11 +45,17 @@ import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
 @Composable
-fun App(container: PetioAppContainer? = null) {
+fun App(
+    container: PetioAppContainer? = null,
+    onShareText: (String) -> Unit = {}
+) {
     PetioTheme {
         val scope = rememberCoroutineScope()
         val authRepo = container?.authRepository ?: remember { AuthRepository.create() }
@@ -62,31 +68,43 @@ fun App(container: PetioAppContainer? = null) {
 
         // Current Owner ID (Guest Mode vs Authenticated User)
         val authenticatedUserId = (authState as? AuthState.Authenticated)?.userId
-        if (authenticatedUserId != null && container != null) {
-            container.activePetManager.updateActiveOwnerId(authenticatedUserId)
+        val lastActiveOwnerId by (container?.activePetManager?.lastActiveOwnerIdFlow?.collectAsState()
+            ?: remember { mutableStateOf("guest_owner") })
+        LaunchedEffect(authenticatedUserId) {
+            if (authenticatedUserId != null && container != null) {
+                container.activePetManager.updateActiveOwnerId(authenticatedUserId)
+            }
         }
-        val currentOwnerId = authenticatedUserId
-            ?: container?.activePetManager?.lastActiveOwnerId
-            ?: "guest_owner"
+        val currentOwnerId = authenticatedUserId ?: lastActiveOwnerId
 
-        // Automatically navigate to Home on successful authentication & trigger cloud pull / guest migration
+        // Automatically route on auth transitions & trigger cloud pull / guest migration
         LaunchedEffect(authState) {
-            if (authState is AuthState.Authenticated) {
-                if (currentScreen is Screen.Auth) {
-                    currentScreen = Screen.Home
+            when (val state = authState) {
+                is AuthState.Authenticated -> {
+                    if (currentScreen is Screen.Auth) {
+                        currentScreen = Screen.Home
+                    }
+                    if (container != null) {
+                        container.petRepository.migrateGuestPets(state.userId)
+                        container.syncEngine.flushPendingSync()
+                        container.petRepository.pullPetsFromCloud(state.userId)
+                    }
                 }
-                if (container != null) {
-                    val userId = (authState as AuthState.Authenticated).userId
-                    container.petRepository.migrateGuestPets(userId)
-                    container.syncEngine.flushPendingSync()
-                    container.petRepository.pullPetsFromCloud(userId)
+                is AuthState.Deactivated -> {
+                    currentScreen = Screen.Auth
                 }
+                else -> Unit
             }
         }
 
         LaunchedEffect(isOnline) {
-            if (isOnline && container != null && authState is AuthState.Authenticated) {
-                container.syncEngine.flushPendingSync()
+            if (isOnline && container != null) {
+                if (authState is AuthState.Error) {
+                    authRepo.refreshAccountStatus()
+                }
+                if (authRepo.authState.value is AuthState.Authenticated) {
+                    container.syncEngine.flushPendingSync()
+                }
             }
         }
 
@@ -174,6 +192,21 @@ fun App(container: PetioAppContainer? = null) {
             list
         } else emptyList()
 
+        val dbMedications: List<Medication> = if (container != null && activePet != null) {
+            val list by container.medicationRepository.observeActiveMedications(activePetId).collectAsState(initial = emptyList())
+            list
+        } else emptyList()
+
+        val todayLocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+        var takenMedicationIds by remember(activePetId, todayLocalDate, dbMedications) {
+            mutableStateOf(
+                dbMedications
+                    .filter { container?.activePetManager?.isMedicationTaken(it.id, todayLocalDate) == true }
+                    .map { it.id }
+                    .toSet()
+            )
+        }
+
         // Combine into live daily timeline
         val timelineEvents = remember(dbMeals, dbActivities, dbBathroom, dbMood) {
             val items = mutableListOf<TimelineEventItem>()
@@ -185,6 +218,7 @@ fun App(container: PetioAppContainer? = null) {
                         title = "Meal • ${m.portionValue.toInt()}${m.portionUnit} ${m.foodType.replaceFirstChar { it.uppercase() }}",
                         time = formatLogTimeTo24Hr(m.loggedAt),
                         date = extractLogLocalDate(m.loggedAt),
+                        loggedAt = m.loggedAt,
                         notes = m.notes ?: "Appetite: ${m.appetite}",
                         tags = listOf(m.foodType.replaceFirstChar { it.uppercase() }, m.appetite),
                         category = "meal"
@@ -199,6 +233,7 @@ fun App(container: PetioAppContainer? = null) {
                         title = "${a.activityType.replaceFirstChar { it.uppercase() }} • ${a.durationMinutes}m",
                         time = formatLogTimeTo24Hr(a.loggedAt),
                         date = extractLogLocalDate(a.loggedAt),
+                        loggedAt = a.loggedAt,
                         notes = a.notes,
                         tags = listOf(a.activityType.replaceFirstChar { it.uppercase() }, "${a.durationMinutes}m"),
                         category = "activity"
@@ -213,6 +248,7 @@ fun App(container: PetioAppContainer? = null) {
                         title = "${b.eliminationType.replaceFirstChar { it.uppercase() }} Elimination",
                         time = formatLogTimeTo24Hr(b.loggedAt),
                         date = extractLogLocalDate(b.loggedAt),
+                        loggedAt = b.loggedAt,
                         notes = b.notes ?: if (b.hasAbnormality) "⚠️ Abnormality flagged" else null,
                         tags = listOfNotNull(b.eliminationType, b.stoolScore, if (b.hasAbnormality) "Abnormal" else null),
                         category = "bathroom"
@@ -227,13 +263,14 @@ fun App(container: PetioAppContainer? = null) {
                         title = "Mood: ${mood.mood.replaceFirstChar { it.uppercase() }}",
                         time = formatLogTimeTo24Hr(mood.loggedAt),
                         date = extractLogLocalDate(mood.loggedAt),
+                        loggedAt = mood.loggedAt,
                         notes = mood.notes ?: "Energy: ${mood.energyLevel}",
                         tags = listOf(mood.mood, mood.energyLevel),
                         category = "mood"
                     )
                 )
             }
-            items.sortedByDescending { it.id }
+            items.sortedByDescending { it.loggedAt }
         }
 
         val totalActivityMins = dbActivities.sumOf { it.durationMinutes }
@@ -307,17 +344,22 @@ fun App(container: PetioAppContainer? = null) {
                             }
                         },
                         onDeleteTimelineEvent = { eventId ->
-                            // Local delete if needed
+                            val target = timelineEvents.find { it.id == eventId }
+                            if (target != null && container != null) {
+                                scope.launch {
+                                    when (target.category) {
+                                        "meal" -> container.mealRepository.deleteMeal(eventId)
+                                        "activity" -> container.activityRepository.deleteActivity(eventId)
+                                        "bathroom" -> container.bathroomRepository.deleteBathroom(eventId)
+                                        "mood" -> container.moodRepository.deleteMood(eventId)
+                                    }
+                                }
+                            }
                         },
                         onLogMeal = { food, portion, unit, appetite, date ->
                             activePet?.let { pet ->
                                 scope.launch {
-                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
-                                    val loggedAt = if (date == todayStr) {
-                                        Clock.System.now().toString()
-                                    } else {
-                                        "${date}T12:00:00Z"
-                                    }
+                                    val loggedAt = buildLoggedAtForSelectedDate(date)
                                     container?.mealRepository?.logMeal(
                                         petId = pet.id,
                                         foodType = food,
@@ -332,12 +374,7 @@ fun App(container: PetioAppContainer? = null) {
                         onLogActivity = { type, mins, notes, date ->
                             activePet?.let { pet ->
                                 scope.launch {
-                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
-                                    val loggedAt = if (date == todayStr) {
-                                        Clock.System.now().toString()
-                                    } else {
-                                        "${date}T12:00:00Z"
-                                    }
+                                    val loggedAt = buildLoggedAtForSelectedDate(date)
                                     container?.activityRepository?.logActivity(
                                         petId = pet.id,
                                         activityType = type,
@@ -351,12 +388,7 @@ fun App(container: PetioAppContainer? = null) {
                         onLogBathroom = { type, stool, abnormal, date ->
                             activePet?.let { pet ->
                                 scope.launch {
-                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
-                                    val loggedAt = if (date == todayStr) {
-                                        Clock.System.now().toString()
-                                    } else {
-                                        "${date}T12:00:00Z"
-                                    }
+                                    val loggedAt = buildLoggedAtForSelectedDate(date)
                                     container?.bathroomRepository?.logBathroom(
                                         petId = pet.id,
                                         eliminationType = type,
@@ -370,12 +402,7 @@ fun App(container: PetioAppContainer? = null) {
                         onLogMood = { energy, mood, date ->
                             activePet?.let { pet ->
                                 scope.launch {
-                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
-                                    val loggedAt = if (date == todayStr) {
-                                        Clock.System.now().toString()
-                                    } else {
-                                        "${date}T12:00:00Z"
-                                    }
+                                    val loggedAt = buildLoggedAtForSelectedDate(date)
                                     container?.moodRepository?.logMood(
                                         petId = pet.id,
                                         energyLevel = energy,
@@ -389,9 +416,10 @@ fun App(container: PetioAppContainer? = null) {
                     is Screen.Medical -> MedicalScreen(
                         activePet = activePet,
                         weights = dbWeights.map { it.weight },
-                        medications = emptyList(),
+                        medications = dbMedications,
                         vaccinations = dbVaccinations,
                         vetVisits = dbVetVisits,
+                        takenMedicationIds = takenMedicationIds,
                         onLogVetVisit = { date, clinic, doctor, type, diagnosis, notes, cost, docPath, linkedVaccines ->
                             activePet?.let { pet ->
                                 scope.launch {
@@ -423,12 +451,7 @@ fun App(container: PetioAppContainer? = null) {
                         onLogWeight = { weight, notes, date ->
                             activePet?.let { pet ->
                                 scope.launch {
-                                    val todayStr = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
-                                    val loggedAt = if (date == todayStr) {
-                                        Clock.System.now().toString()
-                                    } else {
-                                        "${date}T12:00:00Z"
-                                    }
+                                    val loggedAt = buildLoggedAtForSelectedDate(date)
                                     container?.weightRepository?.logWeight(
                                         petId = pet.id,
                                         weight = weight,
@@ -438,7 +461,33 @@ fun App(container: PetioAppContainer? = null) {
                                 }
                             }
                         },
-                        onMedicationToggle = { _, _ -> }
+                        onAddMedication = { name, dosage, freq, times, startDate, instructions ->
+                            activePet?.let { pet ->
+                                scope.launch {
+                                    val saved = container?.medicationRepository?.addMedication(
+                                        petId = pet.id,
+                                        name = name,
+                                        dosage = dosage,
+                                        frequency = freq,
+                                        reminderTimes = times,
+                                        startDate = startDate,
+                                        endDate = null,
+                                        instructions = instructions
+                                    )
+                                    if (saved != null) {
+                                        container.reminderScheduler?.scheduleMedicationAlarms(pet.name, saved)
+                                    }
+                                }
+                            }
+                        },
+                        onMedicationToggle = { id, taken ->
+                            container?.activePetManager?.setMedicationTaken(id, todayLocalDate, taken)
+                            takenMedicationIds = if (taken) {
+                                takenMedicationIds + id
+                            } else {
+                                takenMedicationIds - id
+                            }
+                        }
                     )
                     is Screen.Profile -> ProfileScreen(
                         activePet = activePet,
@@ -448,10 +497,15 @@ fun App(container: PetioAppContainer? = null) {
                         },
                         onSignOut = {
                             scope.launch {
-                                authRepo.signOut()
-                                container?.activePetManager?.resetActiveOwner()
+                                val res = authRepo.signOut()
+                                if (res.isSuccess) {
+                                    container?.activePetManager?.resetActiveOwner()
+                                    container?.activePetManager?.setActivePet(null)
+                                    container?.activePetManager?.setActivePetId(null)
+                                    selectedPetId = null
+                                    currentScreen = Screen.Auth
+                                }
                             }
-                            currentScreen = Screen.Auth
                         }
                     )
                     is Screen.AddPet -> AddPetScreen(
@@ -483,8 +537,8 @@ fun App(container: PetioAppContainer? = null) {
                             pet = it,
                             weights = dbWeights,
                             vaccinations = dbVaccinations,
-                            medications = emptyList(),
-                            onShareClicked = { /* Native share bridge */ }
+                            medications = dbMedications,
+                            onShareClicked = { summaryText -> onShareText(summaryText) }
                         )
                     } ?: Text("No pet selected")
                     is Screen.Auth -> AuthScreen(
@@ -508,7 +562,20 @@ fun App(container: PetioAppContainer? = null) {
                             authRepo.cancelVerificationPolling()
                         },
                         onContinueAsGuest = {
-                            currentScreen = Screen.Home
+                            if (authState is AuthState.Deactivated || authState is AuthState.Error) {
+                                scope.launch {
+                                    val res = authRepo.signOut()
+                                    if (res.isSuccess) {
+                                        container?.activePetManager?.resetActiveOwner()
+                                        container?.activePetManager?.setActivePet(null)
+                                        container?.activePetManager?.setActivePetId(null)
+                                        selectedPetId = null
+                                        currentScreen = Screen.Home
+                                    }
+                                }
+                            } else {
+                                currentScreen = Screen.Home
+                            }
                         }
                     )
                 }
@@ -556,7 +623,23 @@ private fun formatLogTimeTo24Hr(isoString: String): String {
     }
 }
 
-private fun extractLogLocalDate(isoString: String): String {
+internal fun buildLoggedAtForSelectedDate(
+    date: String,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    now: Instant = Clock.System.now()
+): String {
+    val todayStr = now.toLocalDateTime(timeZone).date.toString()
+    if (date == todayStr) {
+        return now.toString()
+    }
+    return runCatching {
+        LocalDate.parse(date).atTime(12, 0).toInstant(timeZone).toString()
+    }.getOrElse {
+        "${date}T12:00:00Z"
+    }
+}
+
+internal fun extractLogLocalDate(isoString: String): String {
     return runCatching {
         val instant = Instant.parse(isoString)
         val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
