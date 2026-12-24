@@ -35,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thomascheng.petio.petio.domain.models.Pet
 import dev.thomascheng.petio.petio.ui.components.CalendarDayItem
+import dev.thomascheng.petio.petio.ui.components.EditorialWellnessCard
 import dev.thomascheng.petio.petio.ui.components.PetioCalendarStrip
-import dev.thomascheng.petio.petio.ui.components.PetioFitnessRings
 import dev.thomascheng.petio.petio.ui.components.PetioNeedsAttentionCard
 import dev.thomascheng.petio.petio.ui.components.PetioQuickActionRow
 import dev.thomascheng.petio.petio.ui.components.PetioTimelineItem
@@ -204,51 +204,18 @@ fun HomeScreen(
             }
         }
 
-        // 3. Apple-style Fitness Rings Card (calculated for selectedDate)
+        // 3. Editorial Wellness Progress Bars (calculated for selectedDate)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isViewingPastDay) "Wellness for $selectedDate" else "Daily Wellness Rings",
-                        style = PetioTheme.typography.headline.copy(fontSize = 16.sp),
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    RingLegendRow(
-                        color = colors.activityGreen,
-                        label = "Activity",
-                        value = "$selectedDayMins / ${targetMins}m"
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    RingLegendRow(
-                        color = colors.nutritionAmber,
-                        label = "Nutrition",
-                        value = "$selectedDayMeals / $targetMeals meals"
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    RingLegendRow(
-                        color = colors.careBlue,
-                        label = "Care & Meds",
-                        value = careStatusLabel
-                    )
-                }
-
-                PetioFitnessRings(
-                    activityProgress = dayActivityProgress,
-                    nutritionProgress = dayNutritionProgress,
-                    careProgress = careProgress
-                )
-            }
+            EditorialWellnessCard(
+                title = if (isViewingPastDay) "Wellness for $selectedDate" else "Daily Wellness",
+                activityMins = selectedDayMins,
+                targetActivityMins = targetMins,
+                activityProgress = dayActivityProgress,
+                mealsLogged = selectedDayMeals,
+                targetMeals = targetMeals,
+                careProgress = careProgress,
+                careStatusLabel = careStatusLabel
+            )
         }
 
         // 4. Quick Action Row
@@ -396,29 +363,6 @@ fun HomeScreen(
                 onLogMood(energy, mood, selectedDate)
                 showMoodSheet = false
             }
-        )
-    }
-}
-
-@Composable
-private fun RingLegendRow(color: Color, label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .padding(end = 8.dp)
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Text(
-            text = "$label: ",
-            style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
-            color = PetioTheme.colors.textSecondary
-        )
-        Text(
-            text = value,
-            style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
-            color = PetioTheme.colors.textPrimary
         )
     }
 }
