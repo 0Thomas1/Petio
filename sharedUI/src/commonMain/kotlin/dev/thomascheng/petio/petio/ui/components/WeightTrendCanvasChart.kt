@@ -31,11 +31,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thomascheng.petio.petio.domain.models.WeightLog
+import dev.thomascheng.petio.petio.filterWeightLogsByTimeframe
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
 @Composable
 fun WeightTrendCanvasChart(
-    weights: List<Double>,
+    weightLogs: List<WeightLog>,
     targetWeight: Double?,
     unit: String = "kg",
     onLogWeightClick: () -> Unit = {},
@@ -45,8 +47,15 @@ fun WeightTrendCanvasChart(
     var selectedTimeframe by remember { mutableStateOf("6M") }
     val timeframes = listOf("1M", "6M", "1Y", "All")
 
+    val filteredLogs = remember(weightLogs, selectedTimeframe) {
+        filterWeightLogsByTimeframe(weightLogs, selectedTimeframe)
+    }
+    val weights = remember(filteredLogs) { filteredLogs.map { it.weight } }
+
     val effectiveTarget = if (targetWeight != null && targetWeight > 0.0) targetWeight else 0.0
-    val latestWeight = weights.lastOrNull() ?: 0.0
+    val latestWeight = remember(weightLogs) {
+        weightLogs.maxByOrNull { it.loggedAt }?.weight ?: 0.0
+    }
 
     Column(
         modifier = modifier
@@ -146,7 +155,11 @@ fun WeightTrendCanvasChart(
                     Text(text = "⚖️", fontSize = 28.sp)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (weights.isEmpty()) "No weigh-ins logged yet" else "Baseline recorded ($latestWeight $unit)",
+                        text = when {
+                            weightLogs.isEmpty() -> "No weigh-ins logged yet"
+                            weights.isEmpty() -> "No weigh-ins in $selectedTimeframe"
+                            else -> "Baseline recorded ($latestWeight $unit)"
+                        },
                         style = PetioTheme.typography.headline.copy(fontSize = 13.sp),
                         color = colors.textPrimary,
                         fontWeight = FontWeight.SemiBold

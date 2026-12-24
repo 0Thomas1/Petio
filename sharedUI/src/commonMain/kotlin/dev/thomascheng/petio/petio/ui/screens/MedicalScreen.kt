@@ -30,68 +30,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thomascheng.petio.petio.computeAnnualVetSpend
 import dev.thomascheng.petio.petio.domain.models.Medication
 import dev.thomascheng.petio.petio.domain.models.Pet
 import dev.thomascheng.petio.petio.domain.models.Vaccination
 import dev.thomascheng.petio.petio.domain.models.VetVisit
-import dev.thomascheng.petio.petio.platform.ShareSheet
+import dev.thomascheng.petio.petio.domain.models.WeightLog
+import dev.thomascheng.petio.petio.formatCurrency
 import dev.thomascheng.petio.petio.ui.components.MedicationCard
 import dev.thomascheng.petio.petio.ui.components.VaccinationCard
 import dev.thomascheng.petio.petio.ui.components.VetVisitCard
 import dev.thomascheng.petio.petio.ui.components.WeightTrendCanvasChart
 import dev.thomascheng.petio.petio.ui.sheets.LogMedicationBottomSheet
+import dev.thomascheng.petio.petio.ui.sheets.LogVaccinationBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogVetVisitBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogWeightBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
+import kotlinx.datetime.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun MedicalScreen(
     activePet: Pet?,
-    weights: List<Double> = listOf(28.5, 29.0, 29.2, 30.1, 29.8),
-    medications: List<Medication> = listOf(
-        Medication(
-            id = "med-1",
-            petId = "pet-1",
-            name = "Heartgard Plus",
-            dosage = "1 chewable",
-            frequency = "Monthly",
-            reminderTimes = listOf("09:00"),
-            startDate = "2026-01-01"
-        )
-    ),
-    vaccinations: List<Vaccination> = listOf(
-        Vaccination(
-            id = "vac-1",
-            petId = "pet-1",
-            name = "Rabies (3-yr)",
-            administeredDate = "2025-05-10",
-            nextDueDate = "2028-05-10"
-        ),
-        Vaccination(
-            id = "vac-2",
-            petId = "pet-1",
-            name = "DHPP Booster",
-            administeredDate = "2026-03-15",
-            nextDueDate = "2027-03-15"
-        )
-    ),
-    vetVisits: List<VetVisit> = listOf(
-        VetVisit(
-            id = "visit-1",
-            petId = "pet-1",
-            visitDate = "2026-10-14",
-            clinicName = "Downtown Animal Hospital",
-            veterinarian = "Dr. Sarah Jenkins",
-            visitType = "Routine Checkup",
-            diagnosis = "Healthy, dental cleaning recommended",
-            notes = "Weight stable, coat clean, all vitals normal.",
-            cost = 145.0,
-            invoicePath = "invoices/visit_20261014.pdf"
-        )
-    ),
+    weightLogs: List<WeightLog> = emptyList(),
+    medications: List<Medication> = emptyList(),
+    vaccinations: List<Vaccination> = emptyList(),
+    vetVisits: List<VetVisit> = emptyList(),
     takenMedicationIds: Set<String> = emptySet(),
     onLogVetVisit: (
         date: String,
@@ -104,6 +74,12 @@ fun MedicalScreen(
         docPath: String?,
         linkedVaccines: List<String>
     ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onLogVaccination: (
+        name: String,
+        administeredDate: String,
+        nextDueDate: String?,
+        clinicName: String?
+    ) -> Unit = { _, _, _, _ -> },
     onLogWeight: (weight: Double, notes: String?, date: String) -> Unit = { _, _, _ -> },
     onMedicationToggle: (id: String, taken: Boolean) -> Unit = { _, _ -> },
     onArchiveMedication: (Medication) -> Unit = {},
@@ -123,12 +99,15 @@ fun MedicalScreen(
 
     var showLogVisitSheet by remember { mutableStateOf(false) }
     var showLogWeightSheet by remember { mutableStateOf(false) }
+    var showLogVaccinationSheet by remember { mutableStateOf(false) }
     var showAddMedicationSheet by remember { mutableStateOf(false) }
     var viewingDocumentPath by remember { mutableStateOf<String?>(null) }
 
-    // Calculate annual vet spend
-    val annualSpend = remember(vetVisits) {
-        vetVisits.mapNotNull { it.cost }.sum()
+    val currentYear = remember {
+        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).year
+    }
+    val annualSpend = remember(vetVisits, currentYear) {
+        computeAnnualVetSpend(vetVisits, currentYear)
     }
 
     // In-App Document Viewer with Insurance Share Sheet Trigger
@@ -247,12 +226,12 @@ fun MedicalScreen(
                 ) {
                     Column {
                         Text(
-                            text = "2026 Vet Care Spend",
+                            text = "$currentYear Vet Care Spend",
                             style = PetioTheme.typography.caption,
                             color = colors.textSecondary
                         )
                         Text(
-                            text = "$${annualSpend.toInt()}.00",
+                            text = formatCurrency(annualSpend),
                             style = PetioTheme.typography.largeTitle.copy(fontSize = 26.sp),
                             color = colors.textPrimary,
                             fontWeight = FontWeight.Bold
@@ -274,7 +253,7 @@ fun MedicalScreen(
         if (selectedSection == "All") {
             item {
                 WeightTrendCanvasChart(
-                    weights = weights,
+                    weightLogs = weightLogs,
                     targetWeight = activePet?.targetWeight,
                     unit = activePet?.weightUnit ?: "kg",
                     onLogWeightClick = { showLogWeightSheet = true }
@@ -330,12 +309,26 @@ fun MedicalScreen(
         // 5. Vaccinations Section
         if (selectedSection == "All" || selectedSection == "Vaccines") {
             item {
-                Text(
-                    text = "Vaccination History",
-                    style = PetioTheme.typography.headline.copy(fontSize = 17.sp),
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Vaccination History",
+                        style = PetioTheme.typography.headline.copy(fontSize = 17.sp),
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Button(
+                        onClick = { showLogVaccinationSheet = true },
+                        modifier = Modifier.semantics { contentDescription = "Add Vaccination" },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.careBlue)
+                    ) {
+                        Text("➕ Vaccine", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
@@ -427,6 +420,17 @@ fun MedicalScreen(
             onDismiss = { showLogWeightSheet = false },
             onSaveWeight = { weight, notes, date ->
                 onLogWeight(weight, notes, date)
+            }
+        )
+    }
+
+    // Modal Sheet for Standalone Vaccination
+    if (showLogVaccinationSheet) {
+        LogVaccinationBottomSheet(
+            onDismiss = { showLogVaccinationSheet = false },
+            onSaveVaccination = { name, administeredDate, nextDueDate, clinicName ->
+                onLogVaccination(name, administeredDate, nextDueDate, clinicName)
+                showLogVaccinationSheet = false
             }
         )
     }

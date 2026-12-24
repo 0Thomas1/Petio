@@ -44,12 +44,16 @@ import dev.thomascheng.petio.petio.ui.sheets.PetSwitcherBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.roundToLong
 
 @Composable
 fun App(
@@ -438,7 +442,7 @@ fun App(
                     )
                     is Screen.Medical -> MedicalScreen(
                         activePet = activePet,
-                        weights = dbWeights.map { it.weight },
+                        weightLogs = dbWeights,
                         medications = dbMedications,
                         vaccinations = dbVaccinations,
                         vetVisits = dbVetVisits,
@@ -458,16 +462,30 @@ fun App(
                                         invoicePath = docPath,
                                         documentPath = docPath
                                     )
+                                    val nextDue = addOneYearToIsoDate(date)
                                     linkedVaccines.forEach { vacName ->
                                         container?.vaccinationRepository?.recordVaccination(
                                             petId = pet.id,
                                             name = vacName,
                                             administeredDate = date,
-                                            nextDueDate = "2027-11-12",
+                                            nextDueDate = nextDue,
                                             clinicName = clinic,
                                             documentPath = docPath
                                         )
                                     }
+                                }
+                            }
+                        },
+                        onLogVaccination = { name, administeredDate, nextDueDate, clinicName ->
+                            activePet?.let { pet ->
+                                scope.launch {
+                                    container?.vaccinationRepository?.recordVaccination(
+                                        petId = pet.id,
+                                        name = name,
+                                        administeredDate = administeredDate,
+                                        nextDueDate = nextDueDate,
+                                        clinicName = clinicName
+                                    )
                                 }
                             }
                         },
@@ -516,6 +534,9 @@ fun App(
                                 container?.medicationRepository?.setMedicationActive(med.id, false)
                                 container?.reminderScheduler?.cancelMedicationAlarms(med)
                             }
+                        },
+                        onShareDocument = { _, shareText ->
+                            onShareText(shareText)
                         }
                     )
                     is Screen.Profile -> ProfileScreen(
@@ -775,4 +796,47 @@ internal fun computeUrgentMedicationAlert(
         subtitle = subtitle,
         remainingDueCount = untaken.size
     )
+}
+
+internal fun filterWeightLogsByTimeframe(
+    logs: List<WeightLog>,
+    timeframe: String,
+    now: Instant = Clock.System.now(),
+    timeZone: TimeZone = TimeZone.currentSystemDefault()
+): List<WeightLog> {
+    val sorted = logs.sortedBy { it.loggedAt }
+    if (timeframe == "All") return sorted
+
+    val today = now.toLocalDateTime(timeZone).date
+    val cutoff = when (timeframe) {
+        "1M" -> today.minus(DatePeriod(months = 1))
+        "6M" -> today.minus(DatePeriod(months = 6))
+        "1Y" -> today.minus(DatePeriod(years = 1))
+        else -> return sorted
+    }.toString()
+
+    return sorted.filter { extractLogLocalDate(it.loggedAt) >= cutoff }
+}
+
+internal fun computeAnnualVetSpend(vetVisits: List<VetVisit>, year: Int): Double {
+    val yearPrefix = "$year-"
+    return vetVisits
+        .filter { it.visitDate.startsWith(yearPrefix) }
+        .mapNotNull { it.cost }
+        .sum()
+}
+
+internal fun formatCurrency(amount: Double): String {
+    val totalCents = (amount * 100.0).roundToLong()
+    val sign = if (totalCents < 0) "-" else ""
+    val absCents = if (totalCents < 0) -totalCents else totalCents
+    val dollars = absCents / 100
+    val cents = (absCents % 100).toString().padStart(2, '0')
+    return "$sign$$dollars.$cents"
+}
+
+internal fun addOneYearToIsoDate(isoDate: String): String {
+    return runCatching {
+        LocalDate.parse(isoDate).plus(DatePeriod(years = 1)).toString()
+    }.getOrElse { isoDate }
 }
