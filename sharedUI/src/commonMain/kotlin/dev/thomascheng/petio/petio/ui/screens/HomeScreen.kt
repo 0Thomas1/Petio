@@ -166,17 +166,16 @@ fun HomeScreen(
         ) {
         // Warm Greeting Banner
         item {
-            Column(modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) {
+            Column(modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)) {
                 Text(
-                    text = "Welcome to ${activePet?.name ?: "Pet"}'s Day 🐾",
-                    style = PetioTheme.typography.title.copy(fontSize = 18.sp),
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold
+                    text = "Welcome to ${activePet?.name ?: "Pet"}'s Day",
+                    style = PetioTheme.typography.largeTitle.copy(fontSize = 26.sp, lineHeight = 32.sp),
+                    color = colors.textPrimary
                 )
                 Text(
-                    text = if (isViewingPastDay) "Viewing historical records for $selectedDate" else "Track meals, walks, and wellness milestones.",
+                    text = if (isViewingPastDay) "Viewing historical journal for $selectedDate" else "Daily wellness journal and preventative care.",
                     style = PetioTheme.typography.caption,
-                    color = if (isViewingPastDay) colors.careBlue else colors.textSecondary
+                    color = if (isViewingPastDay) colors.primaryAmber else colors.textSecondary
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))

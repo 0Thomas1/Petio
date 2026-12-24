@@ -12,18 +12,18 @@ class PetioThemeTest {
         val lightColors = PetioColors.light()
         val darkColors = PetioColors.dark()
 
-        // Verify warm canvas
-        assertEquals(Color(0xFFFFF7ED), lightColors.background)
-        assertEquals(Color(0xFF1C1917), darkColors.background)
+        // Verify warm linen / midnight navy editorial canvas
+        assertEquals(Color(0xFFF5F0E8), lightColors.background)
+        assertEquals(Color(0xFF141C24), darkColors.background)
 
         // Verify surface contrast
-        assertEquals(Color(0xFFFFFFFF), lightColors.surface)
-        assertEquals(Color(0xFF292524), darkColors.surface)
+        assertEquals(Color(0xFFFFFDF9), lightColors.surface)
+        assertEquals(Color(0xFF1D2833), darkColors.surface)
 
         // Verify semantic ring tokens exist
-        assertEquals(Color(0xFF10B981), lightColors.activityGreen)
-        assertEquals(Color(0xFFF59E0B), lightColors.nutritionAmber)
-        assertEquals(Color(0xFF3B82F6), lightColors.careBlue)
+        assertEquals(Color(0xFF2F6F5E), lightColors.activityGreen)
+        assertEquals(Color(0xFFC78D3B), lightColors.nutritionAmber)
+        assertEquals(Color(0xFF1B3242), lightColors.careBlue)
 
         // Verify text contrast
         assertNotEquals(lightColors.textPrimary, darkColors.textPrimary)

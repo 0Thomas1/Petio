@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,8 +60,7 @@ fun ProfileScreen(
         Text(
             text = "Profile & Settings",
             style = PetioTheme.typography.largeTitle,
-            color = colors.textPrimary,
-            fontWeight = FontWeight.Bold
+            color = colors.textPrimary
         )
         Text(
             text = "Manage your pet's bio, export records, and manage your account.",
@@ -82,16 +83,17 @@ fun ProfileScreen(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .background(colors.background),
+                        .background(colors.textPrimary),
                     contentAlignment = Alignment.Center
                 ) {
-                    val emoji = when (activePet?.species?.lowercase()) {
-                        "cat" -> "🐱"
-                        "rabbit" -> "🐰"
-                        "bird" -> "🦜"
-                        else -> "🐶"
-                    }
-                    Text(text = emoji, fontSize = 28.sp)
+                    val initial = activePet?.name?.firstOrNull()?.uppercaseChar()?.toString() ?: "P"
+                    Text(
+                        text = initial,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 24.sp,
+                        color = colors.surface,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(14.dp))

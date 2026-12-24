@@ -1,20 +1,32 @@
 package dev.thomascheng.petio.petio.ui.components
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thomascheng.petio.petio.navigation.Screen
+import dev.thomascheng.petio.petio.ui.designsystem.PetioIcon
+import dev.thomascheng.petio.petio.ui.designsystem.PetioVectorIcon
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
 @Composable
@@ -25,88 +37,88 @@ fun PetioBottomBar(
 ) {
     val colors = PetioTheme.colors
 
-    NavigationBar(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .border(1.dp, colors.divider, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
-        containerColor = colors.surface,
-        contentColor = colors.textPrimary
+            .background(colors.surface.copy(alpha = 0.96f))
+            .navigationBarsPadding()
     ) {
-        NavigationBarItem(
-            selected = currentScreen is Screen.Home,
-            onClick = { onNavigate(Screen.Home) },
-            icon = {
-                Text(
-                    text = "🐾",
-                    fontSize = 20.sp
-                )
-            },
-            label = {
-                Text(
-                    text = "Wellness",
-                    style = PetioTheme.typography.caption.copy(
-                        fontWeight = if (currentScreen is Screen.Home) FontWeight.Bold else FontWeight.Medium
-                    )
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = colors.primaryAmber,
-                selectedTextColor = colors.primaryAmber,
-                indicatorColor = colors.primaryAmber.copy(alpha = 0.15f),
-                unselectedIconColor = colors.textSecondary,
-                unselectedTextColor = colors.textSecondary
+        HorizontalDivider(thickness = 1.dp, color = colors.divider)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EditorialTabItem(
+                icon = PetioIcon.Wellness,
+                label = "Wellness",
+                selected = currentScreen is Screen.Home,
+                onClick = { onNavigate(Screen.Home) },
+                modifier = Modifier.weight(1f)
             )
+            EditorialTabItem(
+                icon = PetioIcon.Medical,
+                label = "Medical",
+                selected = currentScreen is Screen.Medical,
+                onClick = { onNavigate(Screen.Medical) },
+                modifier = Modifier.weight(1f)
+            )
+            EditorialTabItem(
+                icon = PetioIcon.Profile,
+                label = "Profile",
+                selected = currentScreen is Screen.Profile,
+                onClick = { onNavigate(Screen.Profile) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorialTabItem(
+    icon: PetioIcon,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PetioTheme.colors
+    val tint = if (selected) colors.textPrimary else colors.textSecondary.copy(alpha = 0.72f)
+
+    Column(
+        modifier = modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(24.dp)
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (selected) colors.primaryAmber else colors.surface.copy(alpha = 0f))
         )
-        NavigationBarItem(
-            selected = currentScreen is Screen.Medical,
-            onClick = { onNavigate(Screen.Medical) },
-            icon = {
-                Text(
-                    text = "🩺",
-                    fontSize = 20.sp
-                )
-            },
-            label = {
-                Text(
-                    text = "Medical",
-                    style = PetioTheme.typography.caption.copy(
-                        fontWeight = if (currentScreen is Screen.Medical) FontWeight.Bold else FontWeight.Medium
-                    )
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = colors.careBlue,
-                selectedTextColor = colors.careBlue,
-                indicatorColor = colors.careBlue.copy(alpha = 0.15f),
-                unselectedIconColor = colors.textSecondary,
-                unselectedTextColor = colors.textSecondary
-            )
+        Spacer(modifier = Modifier.height(5.dp))
+        PetioVectorIcon(
+            icon = icon,
+            tint = tint,
+            size = 20.dp
         )
-        NavigationBarItem(
-            selected = currentScreen is Screen.Profile,
-            onClick = { onNavigate(Screen.Profile) },
-            icon = {
-                Text(
-                    text = "👤",
-                    fontSize = 20.sp
-                )
-            },
-            label = {
-                Text(
-                    text = "Profile",
-                    style = PetioTheme.typography.caption.copy(
-                        fontWeight = if (currentScreen is Screen.Profile) FontWeight.Bold else FontWeight.Medium
-                    )
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = colors.primaryAmber,
-                selectedTextColor = colors.primaryAmber,
-                indicatorColor = colors.primaryAmber.copy(alpha = 0.15f),
-                unselectedIconColor = colors.textSecondary,
-                unselectedTextColor = colors.textSecondary
-            )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            style = PetioTheme.typography.caption.copy(
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = tint
         )
     }
 }

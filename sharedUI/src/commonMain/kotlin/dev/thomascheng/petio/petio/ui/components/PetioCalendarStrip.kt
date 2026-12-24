@@ -50,27 +50,27 @@ fun PetioCalendarStrip(
         days.forEach { day ->
             val isSelected = day.dateString == selectedDate
             val backgroundColor = when {
-                isSelected -> colors.activityGreen
+                isSelected -> colors.textPrimary
                 day.isToday -> colors.surface
                 else -> Color.Transparent
             }
             val textColor = when {
-                isSelected -> Color.White
+                isSelected -> colors.surface
                 else -> colors.textPrimary
             }
             val subtextColor = when {
-                isSelected -> Color.White.copy(alpha = 0.8f)
+                isSelected -> colors.surface.copy(alpha = 0.78f)
                 else -> colors.textSecondary
             }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(backgroundColor)
                     .then(
                         if (!isSelected && day.isToday) {
-                            Modifier.border(1.dp, colors.activityGreen, RoundedCornerShape(20.dp))
+                            Modifier.border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
                         } else Modifier
                     )
                     .clickable { onDateSelected(day.dateString) }
