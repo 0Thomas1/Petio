@@ -48,6 +48,7 @@ import kotlinx.datetime.toLocalDateTime
 @Composable
 fun LogVetVisitBottomSheet(
     onDismiss: () -> Unit,
+    onPickDocument: ((onPicked: (fileName: String, bytes: ByteArray) -> Unit) -> Unit)? = null,
     onSaveVisit: (
         date: String,
         clinic: String,
@@ -57,6 +58,7 @@ fun LogVetVisitBottomSheet(
         notes: String?,
         cost: Double?,
         documentPath: String?,
+        documentBytes: ByteArray?,
         linkedVaccines: List<String>
     ) -> Unit
 ) {
@@ -72,6 +74,7 @@ fun LogVetVisitBottomSheet(
     var notes by remember { mutableStateOf("") }
     var costText by remember { mutableStateOf("") }
     var attachedDocName by remember { mutableStateOf<String?>(null) }
+    var attachedDocBytes by remember { mutableStateOf<ByteArray?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val commonVaccines = listOf("Rabies", "DHPP", "Bordetella", "Lyme", "FVRCP")
@@ -271,7 +274,15 @@ fun LogVetVisitBottomSheet(
                     .background(colors.background)
                     .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                     .clickable {
-                        attachedDocName = "invoice_${visitDate}.pdf"
+                        if (onPickDocument != null) {
+                            onPickDocument { fileName, bytes ->
+                                attachedDocName = fileName
+                                attachedDocBytes = bytes
+                            }
+                        } else {
+                            attachedDocName = "invoice_${visitDate}.pdf"
+                            attachedDocBytes = null
+                        }
                     }
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -320,6 +331,7 @@ fun LogVetVisitBottomSheet(
                         notes.trim().ifEmpty { null },
                         cost,
                         attachedDocName,
+                        attachedDocBytes,
                         selectedVaccines.toList()
                     )
                 },

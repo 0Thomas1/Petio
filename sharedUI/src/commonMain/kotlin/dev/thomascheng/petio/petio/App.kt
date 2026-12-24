@@ -58,7 +58,8 @@ import kotlin.math.roundToLong
 @Composable
 fun App(
     container: PetioAppContainer? = null,
-    onShareText: (String) -> Unit = {}
+    onShareText: (String) -> Unit = {},
+    onPickDocument: ((onPicked: (fileName: String, bytes: ByteArray) -> Unit) -> Unit)? = null
 ) {
     PetioTheme {
         val scope = rememberCoroutineScope()
@@ -447,9 +448,22 @@ fun App(
                         vaccinations = dbVaccinations,
                         vetVisits = dbVetVisits,
                         takenMedicationIds = takenMedicationIds,
-                        onLogVetVisit = { date, clinic, doctor, type, diagnosis, notes, cost, docPath, linkedVaccines ->
+                        onPickDocument = onPickDocument,
+                        onLogVetVisit = { date, clinic, doctor, type, diagnosis, notes, cost, docPath, docBytes, linkedVaccines ->
                             activePet?.let { pet ->
                                 scope.launch {
+                                    val resolvedDocPath = if (docPath != null && docBytes != null && container != null) {
+                                        container.storageRepository
+                                            .uploadMedicalDocument(
+                                                ownerId = currentOwnerId,
+                                                petId = pet.id,
+                                                fileName = docPath,
+                                                bytes = docBytes
+                                            )
+                                            .getOrElse { docPath }
+                                    } else {
+                                        docPath
+                                    }
                                     container?.vetVisitRepository?.recordVetVisit(
                                         petId = pet.id,
                                         visitDate = date,
@@ -459,8 +473,8 @@ fun App(
                                         diagnosis = diagnosis,
                                         notes = notes,
                                         cost = cost,
-                                        invoicePath = docPath,
-                                        documentPath = docPath
+                                        invoicePath = resolvedDocPath,
+                                        documentPath = resolvedDocPath
                                     )
                                     val nextDue = addOneYearToIsoDate(date)
                                     linkedVaccines.forEach { vacName ->
@@ -470,7 +484,7 @@ fun App(
                                             administeredDate = date,
                                             nextDueDate = nextDue,
                                             clinicName = clinic,
-                                            documentPath = docPath
+                                            documentPath = resolvedDocPath
                                         )
                                     }
                                 }

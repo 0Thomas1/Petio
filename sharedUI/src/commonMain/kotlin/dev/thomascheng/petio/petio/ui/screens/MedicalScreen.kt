@@ -72,8 +72,10 @@ fun MedicalScreen(
         notes: String?,
         cost: Double?,
         docPath: String?,
+        docBytes: ByteArray?,
         linkedVaccines: List<String>
-    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    onPickDocument: ((onPicked: (fileName: String, bytes: ByteArray) -> Unit) -> Unit)? = null,
     onLogVaccination: (
         name: String,
         administeredDate: String,
@@ -406,8 +408,9 @@ fun MedicalScreen(
     if (showLogVisitSheet) {
         LogVetVisitBottomSheet(
             onDismiss = { showLogVisitSheet = false },
-            onSaveVisit = { date, clinic, doctor, type, diagnosis, notes, cost, docPath, linkedVaccines ->
-                onLogVetVisit(date, clinic, doctor, type, diagnosis, notes, cost, docPath, linkedVaccines)
+            onPickDocument = onPickDocument,
+            onSaveVisit = { date, clinic, doctor, type, diagnosis, notes, cost, docPath, docBytes, linkedVaccines ->
+                onLogVetVisit(date, clinic, doctor, type, diagnosis, notes, cost, docPath, docBytes, linkedVaccines)
                 showLogVisitSheet = false
             }
         )

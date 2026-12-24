@@ -9,6 +9,7 @@ Onboarding welcomes a first-time user with zero pets and leads them into creatin
 - `add-pet-save` persists a new pet to SQLite (`pets` and `pending_sync`), records `last_active_pet_id` in `app_state`, navigates to Home, and displays the pet in the top-bar pet pill.
 - `add-pet-cancel` returns from the Add Pet screen without inserting a row into SQLite.
 - `pet-switcher-add` opens Add Pet from the top-bar pet switcher (`➕ Add New Pet`) when at least one pet already exists.
+- `edit-and-archive-pet` opens `Edit Pet Profile` from `PetSwitcherBottomSheet` (`Edit <petName>`), updates fields in place without duplicating rows, and soft-archives a pet via `Archive Pet` (`is_active = 0`).
 
 ## How to get to it (user POV)
 
@@ -66,4 +67,4 @@ Preconditions:
 - `adb shell input text` with `%s` spaces can drop trailing characters while Gboard initializes on Compose `OutlinedTextField`. Prefer single-word inputs for deterministic assertions and inspect the saved value in SQLite.
 - Leaving `Target Weight` blank defaults the saved `target_weight` to `0.0`.
 - Guest mode writes stay local without firing remote Supabase requests until the user signs in and migrates guest pets.
-- Tapping edit (`✏️`) on a pet inside `PetSwitcherBottomSheet` still opens a blank `AddPetScreen` instead of pre-filling the pet's details; report that as a failure if verifying edit-pet flows.
+- Edit (`Edit <petName>`) and Archive (`Archive Pet`) flows are wired via `Screen.EditPet(petId)` and `PetRepository.updatePet` / `deletePet`.

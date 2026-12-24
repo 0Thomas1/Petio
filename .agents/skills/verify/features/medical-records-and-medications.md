@@ -8,6 +8,9 @@ Medical Records lets a user track weight check-ins on a trend chart, log vet vis
 - `medical-log-vet-visit` records a vet visit (clinic, type, cost, optional linked vaccines) into `vet_visits` and `vaccinations`.
 - `medical-add-medication` records an active prescription with dosage, frequency, and reminder times into `medications` and schedules Android local alarms via `AndroidReminderScheduler`.
 - `medical-toggle-medication` toggles today's `Taken` checkbox on `MedicationCard`, persisting `med_taken:<medId>:<yyyy-MM-dd>` in `app_state` while keeping `medications.is_active = 1`.
+- `medical-archive-medication` archives an active prescription via `Archive <medName>` confirmation dialog, setting `medications.is_active = 0` and canceling scheduled local alarms.
+- `medical-standalone-vaccine` logs a vaccination directly via `➕ Vaccine` (`Add Vaccination`) with dynamic today and +1 year booster defaults.
+- `medical-document-picker-and-share` launches the Android system document picker from `Choose File` (uploading to `medical-records` when authenticated) and shares attached reports via `📤 Send to Insurance / Share`.
 - `medical-vet-summary` opens `Vet Health Summary` from `Profile`, displays weights, vaccinations, and active medications, and launches the Android share chooser via `📤 Share with Vet`.
 
 ## How to get to it (user POV)
@@ -82,5 +85,6 @@ Preconditions:
 
 - Always match exact `+ Log` (not `--text "Log" --contains`) on `MedicalScreen` because `➕ Log Visit` renders above the weight trend card.
 - On `MedicationCard`, `Text("Taken")` is a non-clickable sibling of the `CheckBox` (which has no `contentDescription`). Tap `--class CheckBox` rather than `--text "Taken"`.
-- `onShareDocument` in the in-app document viewer dialog (`📤 Send to Insurance / Share`) is still unwired in `App.kt` and defaults to a no-op; only `VetSummaryScreen`'s `📤 Share with Vet` launches the Android share sheet.
-- `LogVetVisitBottomSheet` defaults the visit date to `"2026-11-08"`, linked vaccinations currently default `nextDueDate = "2027-11-12"`, and `"2026 Vet Care Spend"` sums all visits across years.
+- `Choose File` on `LogVetVisitBottomSheet` launches Android's `OpenDocument` system picker when running in `MainActivity`; authenticated sessions upload picked bytes to Supabase Storage `medical-records/<ownerId>/<petId>/<filename>`.
+- `WeightTrendCanvasChart` filters `WeightLog` entries by the selected timeframe pill (`1M`, `6M`, `1Y`, `All`).
+- Vet Care Spend sums visits matching the current calendar year formatted with cents (`$125.75`), and default visit / booster dates compute dynamically from the local calendar date.
