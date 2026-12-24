@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,13 +99,15 @@ fun PetSwitcherBottomSheet(
                                     .background(colors.surface),
                                 contentAlignment = Alignment.Center
                             ) {
-                                val speciesEmoji = when (pet.species.lowercase()) {
-                                    "cat" -> "🐱"
-                                    "rabbit" -> "🐰"
-                                    "bird" -> "🦜"
-                                    else -> "🐶"
-                                }
-                                Text(text = speciesEmoji, fontSize = 22.sp)
+                                val avatarEmoji = pet.avatarUrl
+                                    ?.takeIf { it.isNotBlank() && !it.startsWith("http") && !it.contains("/") }
+                                    ?: when (pet.species.lowercase()) {
+                                        "cat" -> "🐱"
+                                        "rabbit" -> "🐰"
+                                        "bird" -> "🦜"
+                                        else -> "🐶"
+                                    }
+                                Text(text = avatarEmoji, fontSize = 22.sp)
                             }
                             Column(modifier = Modifier.padding(start = 12.dp)) {
                                 Text(
@@ -132,6 +136,7 @@ fun PetSwitcherBottomSheet(
                             // Edit shortcut button
                             Box(
                                 modifier = Modifier
+                                    .semantics { contentDescription = "Edit ${pet.name}" }
                                     .clip(CircleShape)
                                     .background(colors.surface)
                                     .clickable {

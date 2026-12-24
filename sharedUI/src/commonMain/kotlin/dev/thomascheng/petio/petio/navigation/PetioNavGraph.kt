@@ -19,5 +19,8 @@ sealed interface Screen {
     data object AddPet : Screen
 
     @Serializable
+    data class EditPet(val petId: String) : Screen
+
+    @Serializable
     data object VetSummary : Screen
 }

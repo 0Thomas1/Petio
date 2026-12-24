@@ -111,6 +111,57 @@ class PetRepository(
         pet
     }
 
+    suspend fun updatePet(pet: Pet): Pet = withContext(Dispatchers.Default) {
+        val pendingId = uuid4().toString()
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        var hasPriorPending = true
+        db.transaction {
+            db.petioDatabaseQueries.insertPet(
+                id = pet.id,
+                owner_id = pet.ownerId,
+                name = pet.name,
+                species = pet.species,
+                breed = pet.breed,
+                birth_date = pet.birthDate,
+                gender = pet.gender,
+                is_neutered = if (pet.isNeutered) 1L else 0L,
+                microchip_id = pet.microchipId,
+                avatar_url = pet.avatarUrl,
+                target_weight = pet.targetWeight,
+                weight_unit = pet.weightUnit,
+                activity_goal_mins = pet.activityGoalMins.toLong(),
+                daily_meals = pet.dailyMeals.toLong(),
+                is_active = if (pet.isActive) 1L else 0L,
+                sync_status = "PENDING"
+            )
+            db.petioDatabaseQueries.insertPendingSync(
+                id = pendingId,
+                entity_type = "pets",
+                entity_id = pet.id,
+                action = "UPDATE",
+                timestamp = nowMs,
+                owner_id = pet.ownerId
+            )
+            hasPriorPending = db.petioDatabaseQueries
+                .countOtherPendingSyncForEntity("pets", pet.id, pendingId)
+                .executeAsOne() > 0L
+        }
+
+        if (!hasPriorPending && client != null && client.hasAuthenticatedSession() && networkMonitor?.isOnline?.value != false) {
+            runCatching {
+                client.postgrest["pets"].upsert(pet)
+                db.transaction {
+                    if (db.petioDatabaseQueries.countOtherPendingSyncForEntity("pets", pet.id, pendingId).executeAsOne() == 0L) {
+                        db.petioDatabaseQueries.updatePetSyncStatus("SYNCED", pet.id)
+                    }
+                    db.petioDatabaseQueries.deletePendingSync(pendingId)
+                }
+            }
+        }
+
+        pet
+    }
+
     suspend fun deletePet(id: String) = withContext(Dispatchers.Default) {
         val pendingId = uuid4().toString()
         val nowMs = Clock.System.now().toEpochMilliseconds()

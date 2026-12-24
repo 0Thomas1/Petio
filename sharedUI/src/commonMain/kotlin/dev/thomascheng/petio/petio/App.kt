@@ -290,7 +290,7 @@ fun App(
         val careProgress = if (dbVaccinations.isEmpty() && dbVetVisits.isEmpty()) 1.0f else 0.8f
 
         // Show Onboarding if 0 pets exist
-        if (observedPets.isEmpty() && currentScreen !is Screen.AddPet && currentScreen !is Screen.Auth) {
+        if (observedPets.isEmpty() && currentScreen !is Screen.AddPet && currentScreen !is Screen.EditPet && currentScreen !is Screen.Auth) {
             OnboardingScreen(
                 onAddFirstPet = { currentScreen = Screen.AddPet },
                 onSignIn = { currentScreen = Screen.Auth }
@@ -300,7 +300,7 @@ fun App(
 
         Scaffold(
             topBar = {
-                if (currentScreen !is Screen.AddPet && currentScreen !is Screen.Auth) {
+                if (currentScreen !is Screen.AddPet && currentScreen !is Screen.EditPet && currentScreen !is Screen.Auth) {
                     PetioTopBar(
                         activePet = activePet,
                         isOffline = !isOnline,
@@ -309,7 +309,7 @@ fun App(
                 }
             },
             bottomBar = {
-                if (currentScreen !is Screen.AddPet && currentScreen !is Screen.Auth) {
+                if (currentScreen !is Screen.AddPet && currentScreen !is Screen.EditPet && currentScreen !is Screen.Auth) {
                     PetioBottomBar(
                         currentScreen = currentScreen,
                         onNavigate = { screen -> currentScreen = screen }
@@ -532,6 +532,49 @@ fun App(
                             currentScreen = Screen.Home
                         }
                     )
+                    is Screen.EditPet -> {
+                        val targetPet = observedPets.find { it.id == (currentScreen as Screen.EditPet).petId }
+                        if (targetPet == null) {
+                            currentScreen = Screen.Home
+                        } else {
+                            AddPetScreen(
+                                initialPet = targetPet,
+                                onPetSaved = { name, species, breed, targetWeight, weightUnit, activityGoalMins, mealsPerDay, avatarEmoji ->
+                                    scope.launch {
+                                        if (container != null) {
+                                            val updated = targetPet.copy(
+                                                name = name,
+                                                species = species,
+                                                breed = breed,
+                                                targetWeight = targetWeight,
+                                                weightUnit = weightUnit,
+                                                activityGoalMins = activityGoalMins,
+                                                dailyMeals = mealsPerDay,
+                                                avatarUrl = avatarEmoji
+                                            )
+                                            container.petRepository.updatePet(updated)
+                                            selectedPetId = updated.id
+                                        }
+                                        currentScreen = Screen.Home
+                                    }
+                                },
+                                onDeletePet = {
+                                    scope.launch {
+                                        if (container != null) {
+                                            container.petRepository.deletePet(targetPet.id)
+                                            if (selectedPetId == targetPet.id) {
+                                                selectedPetId = null
+                                            }
+                                        }
+                                        currentScreen = Screen.Home
+                                    }
+                                },
+                                onCancel = {
+                                    currentScreen = Screen.Home
+                                }
+                            )
+                        }
+                    }
                     is Screen.VetSummary -> activePet?.let {
                         VetSummaryScreen(
                             pet = it,
@@ -593,9 +636,9 @@ fun App(
                     container?.activePetManager?.setActivePet(selected)
                     showPetSwitcher = false
                 },
-                onEditPet = {
+                onEditPet = { pet ->
                     showPetSwitcher = false
-                    currentScreen = Screen.AddPet
+                    currentScreen = Screen.EditPet(pet.id)
                 },
                 onAddNewPet = {
                     showPetSwitcher = false

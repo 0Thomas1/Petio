@@ -56,12 +56,14 @@ fun PetioTopBar(
                             .background(colors.background),
                         contentAlignment = Alignment.Center
                     ) {
-                        val emoji = when (activePet.species.lowercase()) {
-                            "cat" -> "🐱"
-                            "rabbit" -> "🐰"
-                            "bird" -> "🦜"
-                            else -> "🐶"
-                        }
+                        val emoji = activePet.avatarUrl
+                            ?.takeIf { it.isNotBlank() && !it.startsWith("http") && !it.contains("/") }
+                            ?: when (activePet.species.lowercase()) {
+                                "cat" -> "🐱"
+                                "rabbit" -> "🐰"
+                                "bird" -> "🦜"
+                                else -> "🐶"
+                            }
                         Text(text = emoji, fontSize = 16.sp)
                     }
 

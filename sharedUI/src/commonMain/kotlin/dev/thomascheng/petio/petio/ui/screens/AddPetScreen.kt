@@ -20,12 +20,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.thomascheng.petio.petio.domain.models.Pet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
 @Composable
 fun AddPetScreen(
+    initialPet: Pet? = null,
     onPetSaved: (
         name: String,
         species: String,
@@ -53,23 +57,77 @@ fun AddPetScreen(
         mealsPerDay: Int,
         avatarEmoji: String
     ) -> Unit,
+    onDeletePet: (() -> Unit)? = null,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = PetioTheme.colors
-
-    var name by remember { mutableStateOf("") }
-    var species by remember { mutableStateOf("dog") }
-    var breed by remember { mutableStateOf("") }
-    var targetWeightText by remember { mutableStateOf("") }
-    var weightUnit by remember { mutableStateOf("kg") }
-    var activityGoalMins by remember { mutableStateOf(45) }
-    var mealsPerDay by remember { mutableStateOf(2) }
-    var selectedEmoji by remember { mutableStateOf("🐕") }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
+    val isEditing = initialPet != null
     val emojis = listOf("🐕", "🐩", "🐈", "🐈‍⬛", "🐇", "🦜", "🐾")
     val speciesList = listOf("Dog", "Cat", "Rabbit", "Bird", "Other")
+
+    var name by remember(initialPet?.id) { mutableStateOf(initialPet?.name ?: "") }
+    var species by remember(initialPet?.id) { mutableStateOf(initialPet?.species?.lowercase() ?: "dog") }
+    var breed by remember(initialPet?.id) { mutableStateOf(initialPet?.breed ?: "") }
+    var targetWeightText by remember(initialPet?.id) {
+        mutableStateOf(
+            initialPet?.targetWeight?.takeIf { it > 0.0 }?.toString() ?: ""
+        )
+    }
+    var weightUnit by remember(initialPet?.id) { mutableStateOf(initialPet?.weightUnit ?: "kg") }
+    var activityGoalMins by remember(initialPet?.id) { mutableStateOf(initialPet?.activityGoalMins ?: 45) }
+    var mealsPerDay by remember(initialPet?.id) { mutableStateOf(initialPet?.dailyMeals ?: 2) }
+    var selectedEmoji by remember(initialPet?.id) {
+        mutableStateOf(
+            initialPet?.avatarUrl?.takeIf { it in emojis }
+                ?: when (initialPet?.species?.lowercase()) {
+                    "cat" -> "🐈"
+                    "rabbit" -> "🐇"
+                    "bird" -> "🦜"
+                    else -> "🐕"
+                }
+        )
+    }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var showArchiveConfirm by remember { mutableStateOf(false) }
+
+    if (showArchiveConfirm && initialPet != null && onDeletePet != null) {
+        AlertDialog(
+            onDismissRequest = { showArchiveConfirm = false },
+            title = {
+                Text(
+                    text = "Archive ${initialPet.name}?",
+                    style = PetioTheme.typography.title,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "This hides ${initialPet.name} from your active pets list while preserving historical records.",
+                    style = PetioTheme.typography.caption,
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showArchiveConfirm = false
+                        onDeletePet()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.alertRed)
+                ) {
+                    Text("Archive", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showArchiveConfirm = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            },
+            containerColor = colors.surface
+        )
+    }
 
     Column(
         modifier = modifier
@@ -80,13 +138,17 @@ fun AddPetScreen(
     ) {
         // Header
         Text(
-            text = "Add New Pet",
+            text = if (isEditing) "Edit Pet Profile" else "Add New Pet",
             style = PetioTheme.typography.largeTitle,
             color = colors.textPrimary,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Create your pet's profile, health targets, and daily rings.",
+            text = if (isEditing) {
+                "Update your pet's details, targets, and daily rings."
+            } else {
+                "Create your pet's profile, health targets, and daily rings."
+            },
             style = PetioTheme.typography.caption,
             color = colors.textSecondary,
             modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
@@ -421,10 +483,32 @@ fun AddPetScreen(
             )
         ) {
             Text(
-                text = "Save Pet Profile",
+                text = if (isEditing) "Update Pet Profile" else "Save Pet Profile",
                 style = PetioTheme.typography.headline,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        if (isEditing && onDeletePet != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = { showArchiveConfirm = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = colors.alertRed
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.alertRed.copy(alpha = 0.5f))
+            ) {
+                Text(
+                    text = "Archive Pet",
+                    style = PetioTheme.typography.headline,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
