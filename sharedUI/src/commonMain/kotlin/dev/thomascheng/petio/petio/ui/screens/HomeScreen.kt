@@ -62,8 +62,9 @@ fun HomeScreen(
     activityProgress: Float = 0.67f,
     nutritionProgress: Float = 0.50f,
     careProgress: Float = 1.0f,
-    urgentAlertTitle: String? = "Heartworm Chewable Due",
-    urgentAlertSubtitle: String? = "Scheduled today at 10:00 AM",
+    careStatusLabel: String = if (careProgress >= 1f) "All Completed" else "Due",
+    urgentAlertTitle: String? = null,
+    urgentAlertSubtitle: String? = null,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onUrgentAction: () -> Unit = {},
@@ -239,7 +240,7 @@ fun HomeScreen(
                     RingLegendRow(
                         color = colors.careBlue,
                         label = "Care & Meds",
-                        value = if (careProgress >= 1f) "All Completed" else "1 Due"
+                        value = careStatusLabel
                     )
                 }
 

@@ -287,7 +287,22 @@ fun App(
             (totalMealsCount.toFloat() / petGoalMeals).coerceIn(0f, 1f)
         } else 0f
 
-        val careProgress = if (dbVaccinations.isEmpty() && dbVetVisits.isEmpty()) 1.0f else 0.8f
+        val activeTodayMedications = remember(dbMedications, todayLocalDate) {
+            activeMedicationsForDate(dbMedications, todayLocalDate)
+        }
+        val urgentMedicationAlert = remember(activeTodayMedications, takenMedicationIds) {
+            computeUrgentMedicationAlert(activeTodayMedications, takenMedicationIds)
+        }
+        val careProgress = if (activeTodayMedications.isEmpty()) {
+            1.0f
+        } else {
+            val takenCount = activeTodayMedications.count { it.id in takenMedicationIds }
+            (takenCount.toFloat() / activeTodayMedications.size.toFloat()).coerceIn(0f, 1f)
+        }
+        val careStatusLabel = when {
+            urgentMedicationAlert == null -> "All Completed"
+            else -> "${urgentMedicationAlert.remainingDueCount} Due"
+        }
 
         // Show Onboarding if 0 pets exist
         if (observedPets.isEmpty() && currentScreen !is Screen.AddPet && currentScreen !is Screen.EditPet && currentScreen !is Screen.Auth) {
@@ -333,7 +348,15 @@ fun App(
                         activityProgress = activityProgress,
                         nutritionProgress = nutritionProgress,
                         careProgress = careProgress,
+                        careStatusLabel = careStatusLabel,
+                        urgentAlertTitle = urgentMedicationAlert?.title,
+                        urgentAlertSubtitle = urgentMedicationAlert?.subtitle,
                         isRefreshing = isRefreshingHome,
+                        onUrgentAction = {
+                            val medId = urgentMedicationAlert?.medicationId ?: return@HomeScreen
+                            container?.activePetManager?.setMedicationTaken(medId, todayLocalDate, true)
+                            takenMedicationIds = takenMedicationIds + medId
+                        },
                         onRefresh = {
                             activePet?.let { pet ->
                                 scope.launch {
@@ -486,6 +509,12 @@ fun App(
                                 takenMedicationIds + id
                             } else {
                                 takenMedicationIds - id
+                            }
+                        },
+                        onArchiveMedication = { med ->
+                            scope.launch {
+                                container?.medicationRepository?.setMedicationActive(med.id, false)
+                                container?.reminderScheduler?.cancelMedicationAlarms(med)
                             }
                         }
                     )
@@ -690,4 +719,60 @@ internal fun extractLogLocalDate(isoString: String): String {
     }.getOrElse {
         isoString.take(10)
     }
+}
+
+internal data class UrgentMedicationAlert(
+    val medicationId: String,
+    val title: String,
+    val subtitle: String,
+    val remainingDueCount: Int
+)
+
+internal fun activeMedicationsForDate(
+    medications: List<Medication>,
+    date: String
+): List<Medication> {
+    return medications.filter { med ->
+        val endDate = med.endDate
+        med.isActive &&
+            med.startDate <= date &&
+            (endDate == null || endDate >= date)
+    }
+}
+
+internal fun computeUrgentMedicationAlert(
+    activeMedications: List<Medication>,
+    takenMedicationIds: Set<String>
+): UrgentMedicationAlert? {
+    val untaken = activeMedications.filter { it.id !in takenMedicationIds }
+    if (untaken.isEmpty()) return null
+
+    fun earliestMinutes(med: Medication): Int {
+        return med.reminderTimes.mapNotNull { time ->
+            val parts = time.split(":")
+            if (parts.size != 2) return@mapNotNull null
+            val h = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val m = parts[1].toIntOrNull() ?: return@mapNotNull null
+            if (h in 0..23 && m in 0..59) h * 60 + m else null
+        }.minOrNull() ?: Int.MAX_VALUE
+    }
+
+    val nextMed = untaken.minWith(compareBy<Medication> { earliestMinutes(it) }.thenBy { it.name })
+    val earliestTime = nextMed.reminderTimes.minByOrNull { time ->
+        val parts = time.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: 99
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: 99
+        h * 60 + m
+    }
+    val subtitle = if (earliestTime != null) {
+        "${nextMed.dosage} • Scheduled at $earliestTime"
+    } else {
+        "${nextMed.dosage} • ${nextMed.frequency}"
+    }
+    return UrgentMedicationAlert(
+        medicationId = nextMed.id,
+        title = "${nextMed.name} Due",
+        subtitle = subtitle,
+        remainingDueCount = untaken.size
+    )
 }

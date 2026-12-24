@@ -106,6 +106,7 @@ fun MedicalScreen(
     ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     onLogWeight: (weight: Double, notes: String?, date: String) -> Unit = { _, _, _ -> },
     onMedicationToggle: (id: String, taken: Boolean) -> Unit = { _, _ -> },
+    onArchiveMedication: (Medication) -> Unit = {},
     onAddMedication: (
         name: String,
         dosage: String,
@@ -396,7 +397,8 @@ fun MedicalScreen(
                     MedicationCard(
                         medication = med,
                         isTakenToday = med.id in takenMedicationIds,
-                        onTakenToggled = { taken -> onMedicationToggle(med.id, taken) }
+                        onTakenToggled = { taken -> onMedicationToggle(med.id, taken) },
+                        onArchiveClick = { onArchiveMedication(med) }
                     )
                 }
             }
