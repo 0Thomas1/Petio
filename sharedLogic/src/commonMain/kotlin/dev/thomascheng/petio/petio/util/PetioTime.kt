@@ -1,5 +1,9 @@
 package dev.thomascheng.petio.petio.util
 
-import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
 
-fun currentEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
+expect fun currentEpochMillis(): Long
+
+fun currentInstantNow(): Instant = Instant.fromEpochMilliseconds(currentEpochMillis())
+
+fun currentIsoTimestamp(): String = currentInstantNow().toString()

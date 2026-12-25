@@ -6,7 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import dev.thomascheng.petio.petio.domain.models.Medication
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.util.currentInstantNow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import java.text.SimpleDateFormat
@@ -55,7 +55,7 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
     override fun scheduleMedicationAlarms(petName: String, medication: Medication) {
         if (!medication.isActive || medication.reminderTimes.isEmpty()) return
 
-        val nowLocal = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val nowLocal = currentInstantNow().toLocalDateTime(TimeZone.currentSystemDefault())
         val todayStr = nowLocal.date.toString()
         val currentTimeStr = "${nowLocal.hour.toString().padStart(2, '0')}:${nowLocal.minute.toString().padStart(2, '0')}"
 
@@ -96,7 +96,7 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
     }
 
     override fun cancelMedicationAlarms(medication: Medication) {
-        val nowLocal = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val nowLocal = currentInstantNow().toLocalDateTime(TimeZone.currentSystemDefault())
         val alarms = MedicationAlarmCalculator.calculateRollingWindow(
             reminderTimes = medication.reminderTimes,
             startDate = medication.startDate,

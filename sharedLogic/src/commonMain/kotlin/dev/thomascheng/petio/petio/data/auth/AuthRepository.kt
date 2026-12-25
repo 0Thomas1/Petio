@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.util.currentIsoTimestamp
 import kotlinx.serialization.Serializable
 import kotlin.concurrent.Volatile
 
@@ -252,7 +252,7 @@ class AuthRepository(private val client: SupabaseClient? = null) {
         return runCatching {
             if (client != null) {
                 client.postgrest["profiles"].update(
-                    ProfileUpdate(is_active = false, deactivated_at = Clock.System.now().toString())
+                    ProfileUpdate(is_active = false, deactivated_at = currentIsoTimestamp())
                 ) {
                     filter {
                         eq("id", current.userId)

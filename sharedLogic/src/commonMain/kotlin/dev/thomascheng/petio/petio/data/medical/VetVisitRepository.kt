@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.util.currentEpochMillis
 import kotlin.time.Duration.Companion.hours
 
 class VetVisitRepository(
@@ -58,7 +58,7 @@ class VetVisitRepository(
     ): VetVisit = withContext(Dispatchers.Default) {
         val id = uuid4().toString()
         val pendingId = uuid4().toString()
-        val nowMs = Clock.System.now().toEpochMilliseconds()
+        val nowMs = currentEpochMillis()
 
         db.transaction {
             val ownerId = db.petioDatabaseQueries.selectPetById(petId).executeAsOneOrNull()?.owner_id ?: "legacy_unknown"

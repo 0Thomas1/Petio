@@ -1,7 +1,8 @@
 package dev.thomascheng.petio.petio.notifications
 
 import dev.thomascheng.petio.petio.domain.models.Medication
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.util.currentEpochMillis
+import dev.thomascheng.petio.petio.util.currentInstantNow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import platform.UserNotifications.UNAuthorizationOptionAlert
@@ -24,7 +25,7 @@ class IosReminderScheduler : ReminderScheduler {
     }
 
     override fun scheduleReminder(id: String, title: String, message: String, triggerTimestampMs: Long) {
-        val nowMs = Clock.System.now().toEpochMilliseconds()
+        val nowMs = currentEpochMillis()
         val delaySeconds = ((triggerTimestampMs - nowMs) / 1000.0).coerceAtLeast(1.0)
         val content = UNMutableNotificationContent().apply {
             setTitle(title)
@@ -53,7 +54,7 @@ class IosReminderScheduler : ReminderScheduler {
             return
         }
         val tz = TimeZone.currentSystemDefault()
-        val now = Clock.System.now().toLocalDateTime(tz)
+        val now = currentInstantNow().toLocalDateTime(tz)
         val todayStr = now.date.toString()
         val nowTimeStr = "${now.hour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
         val next = MedicationAlarmCalculator.calculateRollingWindow(
@@ -67,7 +68,7 @@ class IosReminderScheduler : ReminderScheduler {
         ).firstOrNull() ?: return
 
         val delaySeconds = computeDelaySeconds(todayStr, nowTimeStr, next.date, next.time)
-        val triggerMs = Clock.System.now().toEpochMilliseconds() + (delaySeconds * 1000L)
+        val triggerMs = currentEpochMillis() + (delaySeconds * 1000L)
         scheduleReminder(
             id = "petio_med_${medication.id}",
             title = "Time for $petName's ${medication.name}",
