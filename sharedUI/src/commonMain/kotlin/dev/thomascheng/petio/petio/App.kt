@@ -555,7 +555,10 @@ fun App(
                     )
                     is Screen.Profile -> ProfileScreen(
                         activePet = activePet,
+                        isGuest = authState !is AuthState.Authenticated,
+                        userEmail = (authState as? AuthState.Authenticated)?.email,
                         onViewVetSummary = { currentScreen = Screen.VetSummary },
+                        onSignInOrCreateAccount = { currentScreen = Screen.Auth },
                         onDeactivateAccount = {
                             scope.launch { authRepo.deactivateAccount() }
                         },
@@ -671,14 +674,14 @@ fun App(
                         onContinueAsGuest = {
                             if (authState is AuthState.Deactivated || authState is AuthState.Error) {
                                 scope.launch {
-                                    val res = authRepo.signOut()
-                                    if (res.isSuccess) {
+                                    authRepo.signOut()
+                                    if (currentOwnerId != "guest_owner") {
                                         container?.activePetManager?.resetActiveOwner()
                                         container?.activePetManager?.setActivePet(null)
                                         container?.activePetManager?.setActivePetId(null)
                                         selectedPetId = null
-                                        currentScreen = Screen.Home
                                     }
+                                    currentScreen = Screen.Home
                                 }
                             } else {
                                 currentScreen = Screen.Home

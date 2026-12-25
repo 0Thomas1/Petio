@@ -42,7 +42,10 @@ import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 @Composable
 fun ProfileScreen(
     activePet: Pet?,
+    isGuest: Boolean = true,
+    userEmail: String? = null,
     onViewVetSummary: () -> Unit = {},
+    onSignInOrCreateAccount: () -> Unit = {},
     onDeactivateAccount: () -> Unit = {},
     onSignOut: () -> Unit = {}
 ) {
@@ -151,32 +154,79 @@ fun ProfileScreen(
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedButton(
-            onClick = onSignOut,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
-            border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-        ) {
-            Text("Sign Out", fontWeight = FontWeight.SemiBold)
-        }
+        if (isGuest) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+                    .padding(18.dp)
+            ) {
+                Text(
+                    text = "Back Up Your Pet's Records",
+                    style = PetioTheme.typography.headline.copy(fontSize = 15.sp),
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "You are in Guest Mode (stored locally on this device). Create a free account or sign in to sync across devices.",
+                    style = PetioTheme.typography.caption,
+                    color = colors.textSecondary
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = onSignInOrCreateAccount,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.textPrimary,
+                        contentColor = colors.surface
+                    )
+                ) {
+                    Text("Create Account / Sign In", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        } else {
+            if (!userEmail.isNullOrBlank()) {
+                Text(
+                    text = "Signed in as $userEmail",
+                    style = PetioTheme.typography.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+            }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onSignOut,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
+            ) {
+                Text("Sign Out", fontWeight = FontWeight.SemiBold)
+            }
 
-        Button(
-            onClick = { showDeactivateDialog = true },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colors.alertRed.copy(alpha = 0.12f),
-                contentColor = colors.alertRed
-            )
-        ) {
-            Text("Deactivate Account (30-Day Recovery)", fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = { showDeactivateDialog = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.alertRed.copy(alpha = 0.12f),
+                    contentColor = colors.alertRed
+                )
+            ) {
+                Text("Deactivate Account (30-Day Recovery)", fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 

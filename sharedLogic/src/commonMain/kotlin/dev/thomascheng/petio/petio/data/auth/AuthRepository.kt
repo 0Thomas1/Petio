@@ -255,9 +255,12 @@ class AuthRepository(private val client: SupabaseClient? = null) {
         return runCatching {
             val c = client
             if (c != null) {
-                val remoteSignOut = runCatching { c.auth.signOut() }
-                if (remoteSignOut.isFailure) {
-                    c.auth.clearSession()
+                val hasSession = runCatching { c.auth.currentSessionOrNull() != null }.getOrDefault(false)
+                if (hasSession) {
+                    val remoteSignOut = runCatching { c.auth.signOut() }
+                    if (remoteSignOut.isFailure) {
+                        runCatching { c.auth.clearSession() }
+                    }
                 }
             }
             _authState.value = AuthState.Unauthenticated
