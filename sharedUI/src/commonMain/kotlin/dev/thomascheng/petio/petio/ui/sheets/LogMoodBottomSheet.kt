@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LogMoodBottomSheet(
     onDismiss: () -> Unit,
@@ -107,44 +109,68 @@ fun LogMoodBottomSheet(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text("Energy Level", style = PetioTheme.typography.caption, color = colors.textSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.background)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 listOf("lethargic", "low", "normal", "high").forEach { e ->
                     val isSelected = energy == e
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) colors.wellnessPurple else colors.background)
-                            .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) colors.textPrimary else Color.Transparent)
                             .clickable { energy = e }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = e.replaceFirstChar { it.uppercase() },
                             style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isSelected) Color.White else colors.textPrimary
+                            color = if (isSelected) colors.surface else colors.textPrimary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Text("Mood", style = PetioTheme.typography.caption, color = colors.textSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf("happy", "calm", "anxious", "restless", "aggressive").forEach { m ->
                     val isSelected = mood == m
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(999.dp))
                             .background(if (isSelected) colors.wellnessPurple else colors.background)
-                            .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) colors.wellnessPurple else colors.cardBorder,
+                                shape = RoundedCornerShape(999.dp)
+                            )
                             .clickable { mood = m }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = m.replaceFirstChar { it.uppercase() },
                             style = PetioTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isSelected) Color.White else colors.textPrimary
+                            color = if (isSelected) Color.White else colors.textPrimary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
