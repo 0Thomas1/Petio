@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.thomascheng.petio.petio.domain.models.Vaccination
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.ui.util.currentInstant
 
 @Composable
 fun VaccinationCard(
@@ -63,7 +63,7 @@ fun VaccinationCard(
                 }
             }
 
-            val today = remember { Clock.System.now().toString().take(10) }
+            val today = remember { currentInstant().toString().take(10) }
             val dueDate = vaccination.nextDueDate
             val isDue = dueDate != null && dueDate < today
             val badgeColor = if (isDue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary

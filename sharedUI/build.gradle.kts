@@ -8,6 +8,16 @@ plugins {
 }
 
 kotlin {
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    ).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "SharedUI"
+            isStatic = true
+            freeCompilerArgs += "-Xbinary=bundleId=dev.thomascheng.petio.petio.SharedUI"
+        }
+    }
     android {
         namespace = "dev.thomascheng.petio.petio.sharedUI"
         compileSdk = libs.versions.android.compileSdk.get().toInt()

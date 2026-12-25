@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thomascheng.petio.petio.ui.components.PetioDatePickerField
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.ui.util.currentInstant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -65,7 +65,7 @@ fun LogVetVisitBottomSheet(
     val colors = PetioTheme.colors
 
     var visitDate by remember {
-        mutableStateOf(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString())
+        mutableStateOf(currentInstant().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString())
     }
     var clinicName by remember { mutableStateOf("") }
     var veterinarian by remember { mutableStateOf("") }

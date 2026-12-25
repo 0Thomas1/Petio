@@ -51,7 +51,7 @@ import dev.thomascheng.petio.petio.ui.sheets.LogVaccinationBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogVetVisitBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogWeightBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.ui.util.currentInstant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -106,7 +106,7 @@ fun MedicalScreen(
     var viewingDocumentPath by remember { mutableStateOf<String?>(null) }
 
     val currentYear = remember {
-        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).year
+        currentInstant().toLocalDateTime(TimeZone.currentSystemDefault()).year
     }
     val annualSpend = remember(vetVisits, currentYear) {
         computeAnnualVetSpend(vetVisits, currentYear)

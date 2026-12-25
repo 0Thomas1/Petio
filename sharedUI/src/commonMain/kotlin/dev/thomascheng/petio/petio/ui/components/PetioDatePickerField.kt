@@ -30,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.ui.util.currentInstant
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -84,7 +84,7 @@ fun PetioDatePickerField(
         val initialMillis = remember(selectedDate) {
             runCatching {
                 Instant.parse("${selectedDate}T00:00:00Z").toEpochMilliseconds()
-            }.getOrElse { Clock.System.now().toEpochMilliseconds() }
+            }.getOrElse { currentInstant().toEpochMilliseconds() }
         }
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
 

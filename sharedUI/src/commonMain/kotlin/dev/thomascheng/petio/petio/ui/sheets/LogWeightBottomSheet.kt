@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thomascheng.petio.petio.ui.components.PetioDatePickerField
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.ui.util.currentInstant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -41,7 +41,7 @@ fun LogWeightBottomSheet(
 ) {
     val colors = PetioTheme.colors
     val todayDate = remember {
-        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+        currentInstant().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
     }
 
     var weightText by remember { mutableStateOf("") }

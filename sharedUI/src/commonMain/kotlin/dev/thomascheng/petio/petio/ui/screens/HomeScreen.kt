@@ -46,7 +46,7 @@ import dev.thomascheng.petio.petio.ui.sheets.LogBathroomBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogMealBottomSheet
 import dev.thomascheng.petio.petio.ui.sheets.LogMoodBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
-import kotlinx.datetime.Clock
+import dev.thomascheng.petio.petio.ui.util.currentInstant
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
@@ -80,7 +80,7 @@ fun HomeScreen(
 
     // Dynamic Today's Date
     val todayDate = remember {
-        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        currentInstant().toLocalDateTime(TimeZone.currentSystemDefault()).date
     }
     var selectedDate by remember { mutableStateOf(todayDate.toString()) }
     var selectedCategory by remember { mutableStateOf("All") }

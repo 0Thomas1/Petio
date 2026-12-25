@@ -42,8 +42,8 @@ import dev.thomascheng.petio.petio.ui.screens.SplashScreen
 import dev.thomascheng.petio.petio.ui.screens.VetSummaryScreen
 import dev.thomascheng.petio.petio.ui.sheets.PetSwitcherBottomSheet
 import dev.thomascheng.petio.petio.ui.theme.PetioTheme
+import dev.thomascheng.petio.petio.ui.util.currentInstant
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -202,7 +202,7 @@ fun App(
             list
         } else emptyList()
 
-        val todayLocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+        val todayLocalDate = currentInstant().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
         var takenMedicationIds by remember(activePetId, todayLocalDate, dbMedications) {
             mutableStateOf(
                 dbMedications
@@ -733,7 +733,7 @@ private fun formatLogTimeTo24Hr(isoString: String): String {
 internal fun buildLoggedAtForSelectedDate(
     date: String,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    now: Instant = Clock.System.now()
+    now: Instant = currentInstant()
 ): String {
     val todayStr = now.toLocalDateTime(timeZone).date.toString()
     if (date == todayStr) {
@@ -815,7 +815,7 @@ internal fun computeUrgentMedicationAlert(
 internal fun filterWeightLogsByTimeframe(
     logs: List<WeightLog>,
     timeframe: String,
-    now: Instant = Clock.System.now(),
+    now: Instant = currentInstant(),
     timeZone: TimeZone = TimeZone.currentSystemDefault()
 ): List<WeightLog> {
     val sorted = logs.sortedBy { it.loggedAt }
