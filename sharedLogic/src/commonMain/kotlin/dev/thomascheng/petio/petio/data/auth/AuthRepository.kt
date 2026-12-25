@@ -54,6 +54,26 @@ class AuthRepository(private val client: SupabaseClient? = null) {
         return runCatching { c.auth.currentUserOrNull()?.id }.getOrNull() == expectedUserId
     }
 
+    private fun formatAuthError(err: Throwable, fallback: String): String {
+        val raw = err.message.orEmpty()
+        val lower = raw.lowercase()
+        return when {
+            "invalid_credentials" in lower || "invalid login credentials" in lower ->
+                "Invalid email or password. If you don't have an account yet, switch to Create Account."
+            "email_not_confirmed" in lower || "email not confirmed" in lower ->
+                "Please confirm your email address using the link we sent you before signing in."
+            "user_already_exists" in lower || "already registered" in lower ->
+                "An account with this email already exists. Try signing in instead."
+            "weak_password" in lower ->
+                "Please choose a stronger password (at least 6 characters)."
+            "rate_limit" in lower || "too many requests" in lower ->
+                "Too many attempts. Please wait a moment and try again."
+            "unable to resolve host" in lower || "network" in lower || "offline" in lower || "timed out" in lower ->
+                "Network error. Check your internet connection or use Continue as Guest."
+            else -> raw.lineSequence().firstOrNull()?.take(140)?.ifBlank { fallback } ?: fallback
+        }
+    }
+
     init {
         val c = client
         if (c == null) {
@@ -139,8 +159,9 @@ class AuthRepository(private val client: SupabaseClient? = null) {
                 _authState.value = AuthState.NeedsEmailConfirmation(email, pass)
                 startVerificationPolling(email, pass)
             }
-        }.onFailure {
-            _authState.value = AuthState.Error(it.message ?: "Sign up failed")
+        }.onFailure { err ->
+            println("PetioAuth signUp error: ${err::class.simpleName}: ${err.message}")
+            _authState.value = AuthState.Error(formatAuthError(err, "Could not create account. Please try again."))
         }
     }
 
@@ -220,8 +241,9 @@ class AuthRepository(private val client: SupabaseClient? = null) {
             }
         }.onFailure { err ->
             if (err is CancellationException) throw err
+            println("PetioAuth signIn error: ${err::class.simpleName}: ${err.message}")
             if (authGeneration == gen) {
-                _authState.value = AuthState.Error(err.message ?: "Sign in failed")
+                _authState.value = AuthState.Error(formatAuthError(err, "Sign in failed. Please try again."))
             }
         }
     }

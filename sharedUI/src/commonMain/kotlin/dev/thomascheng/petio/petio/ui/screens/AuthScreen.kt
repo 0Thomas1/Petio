@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -469,12 +470,14 @@ fun AuthScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = "⚠️", fontSize = 14.sp)
-                Text(
-                    text = errorMessage,
-                    style = PetioTheme.typography.caption,
-                    color = colors.alertRed,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
+                SelectionContainer {
+                    Text(
+                        text = errorMessage,
+                        style = PetioTheme.typography.caption,
+                        color = colors.alertRed,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
             }
         }
 
